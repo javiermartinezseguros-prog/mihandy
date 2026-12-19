@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.17.0 (19/12/2026)
+
+- Temas: 3 fondos de regalo para la imagen de inicio (de LU3EEW, del firmware Peperina Reloaded), con su vista previa; se usan con un clic, sin tener que buscar una foto propia.
+
 ## 0.16.0 (18/12/2026)
 
 - Zonas: botón «Zona de datos» (ACARS 131.550 y VDL2 136.975, solo recepción).

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.16.0';
+  const VERSION = '0.17.0';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {
@@ -244,7 +244,7 @@
     const lista_ = l.map((x) => `<button data-a="elegirTema" data-k="${x.id}" class="${x.id === temaSel ? 'v' : ''}">${esc(x.nombre)}${x.cambiado ? ' (modificado)' : x.propio ? ' (propio)' : ''}</button>`).join('');
     const muestra = `<div class="muestra" style="background:${c[0]};color:${c[6]}"><div style="background:${c[13]};color:${c[14]}">Zona 1 <span style="color:${c[15]}">DMR</span></div><b>Canal 15 DMR</b><span style="color:${c[5]}">438.400</span><span style="color:${c[3]}">Canal en espera</span><div style="background:${c[7]};color:${c[12]}">Seleccionado</div><div style="background:${c[8]};color:${c[11]}">Recibiendo</div><div style="background:${c[9]};color:${c[11]}">Transmitiendo</div></div>`;
     return titulo('Temas', 'Colores de la pantalla de la radio', (t.propio || t.cambiado ? boton('quitarTema', t.propio ? 'Borrar tema' : 'Colores originales', 'quitar') : '') + boton('nuevoTema', 'Crear tema propio', 'mas', 'v')) +
-      `<div class="f"><div class="card listaTemas">${lista_}</div><div class="card" style="flex:1;padding:12px;overflow:auto">${t.propio ? `<div class="g">${campo('Nombre', 'nombreTema', t.nombre)}</div>` : ''}<div class="colores">${EX.COLORES.map((n, j) => `<label><input type="color" data-k="${j}" value="${c[j]}"> ${n}</label>`).join('')}</div></div>${muestra}</div>`;
+      `<div class="f"><div class="card listaTemas">${lista_}</div><div class="card" style="flex:1;padding:12px;overflow:auto">${t.propio ? `<div class="g">${campo('Nombre', 'nombreTema', t.nombre)}</div>` : ''}<div class="colores">${EX.COLORES.map((n, j) => `<label><input type="color" data-k="${j}" value="${c[j]}"> ${n}</label>`).join('')}</div></div>${muestra}${tarjetaFondos()}</div>`;
   }
 
   let mapa = null, zonaVista = null, radioVista = 800, mapasCargados = false;
@@ -434,6 +434,14 @@
     const lienzo = $('#vista'), d = lienzo && AJ.imagen(cp);
     if (d) lienzo.getContext('2d').putImageData(new ImageData(Imagen.aRgba(d), 240, 320), 0, 0);
   }
+  function tarjetaFondos() {
+    return `<div class="card" style="width:460px;padding:12px"><h3>Fondos de regalo</h3><p>Se usan como imagen de inicio, igual que una foto propia.</p>
+      <div class="fondos">${FONDOS.map((f, i) => `<div class="fondo"><canvas id="fondo${i}" width="240" height="320"></canvas>${boton('usarFondo', 'Usar', 'abrir', '', `data-k="${i}"`)}</div>`).join('')}</div>
+      <p><small>De LU3EEW, del firmware Peperina Reloaded.</small></p></div>`;
+  }
+  function dibujarFondos() {
+    FONDOS.forEach((f, i) => { const l = $('#fondo' + i); if (l) l.getContext('2d').putImageData(new ImageData(Imagen.aRgba(f.datos), 240, 320), 0, 0); });
+  }
   async function elegirImagen(f) {
     try {
       const foto = await createImageBitmap(f);
@@ -547,7 +555,7 @@
     else if (sec === 'depuracion') $('main').innerHTML = verDepuracion();
     else if (sec === 'mensajes') $('main').innerHTML = verMensajes();
     else if (sec === 'satelites') $('main').innerHTML = verSatelites();
-    else if (sec === 'temas') $('main').innerHTML = verTemas();
+    else if (sec === 'temas') { $('main').innerHTML = verTemas(); dibujarFondos(); }
     else if (sec === 'mapas') { $('main').innerHTML = verMapas(); armarMapas(); }
     else if (sec === 'ids') $('main').innerHTML = verIds();
     else if (sec === 'idiomas') $('main').innerHTML = verIdiomas();
@@ -598,10 +606,11 @@
     else if (a === 'regGuardar') bajar(registros, 'registros-radio.txt');
     else if (a === 'abrir') $('#archivo').click();
     else if (a === 'guardar') guardarArchivo();
-    else if (a === 'ayuda') dialogo('Ayuda · MiHandy ' + VERSION, '<p>1. <b>Leer de la radio</b> (prendida, con el cable) o <b>Abrir</b> un archivo .opendmr (Ctrl+O).</p><p>2. Elegí una fila y cambiá los datos a la derecha. Clic derecho: más opciones.</p><p>3. <b>Guardar</b> (Ctrl+S): crea un archivo nuevo; el original no se toca.</p><p>4. <b>Escribir en la radio</b>: manda solo lo que cambiaste desde que la leíste, con copia previa.</p><p><b>Zonas:</b> «Zona de datos» crea los canales de ACARS y VDL2 (solo reciben). En el handy: Menú → Recibir datos. Una zona llamada «T3 …» o «CAP …» es un sistema troncalizado, solo para escuchar.</p><p><b>Solo desde el handy:</b> mensajes APRS, indicativo y ruta APRS.</p><p><b>CSV:</b> importa o exporta planillas. <b>General:</b> imagen de inicio. <b>Ajustes de radio:</b> pantalla, sonido, radio y energía. <b>Escaneo:</b> frecuencias a saltear. <b>Depuración:</b> fallas anotadas por la radio. <b>Mensajes:</b> frases rápidas. <b>Satélites:</b> frecuencias y órbitas (internet). <b>Temas:</b> colores de la pantalla. <b>Idiomas:</b> instalá el español y elegilo en el menú del handy. <b>IDs DMR:</b> descargá user.csv de radioid.net, elegilo, filtrá por país y grabá. <b>Mapas:</b> arrastrá hasta tu zona, «Preparar» y «Grabar en el handy» (se consultan OpenStreetMap, Esri y Amazon).</p><p><b>Desarrolla:</b> Pablo Martínez<br>Esta app fue creada con la ayuda de Claude (Anthropic).</p><p>No es un producto oficial de Baofeng ni de OpenDMR.</p>', [['Aceptar', 'v']]);
+    else if (a === 'ayuda') dialogo('Ayuda · MiHandy ' + VERSION, '<p>1. <b>Leer de la radio</b> (prendida, con el cable) o <b>Abrir</b> un archivo .opendmr (Ctrl+O).</p><p>2. Elegí una fila y cambiá los datos a la derecha. Clic derecho: más opciones.</p><p>3. <b>Guardar</b> (Ctrl+S): crea un archivo nuevo; el original no se toca.</p><p>4. <b>Escribir en la radio</b>: manda solo lo que cambiaste desde que la leíste, con copia previa.</p><p><b>Zonas:</b> «Zona de datos» crea los canales de ACARS y VDL2 (solo reciben). En el handy: Menú → Recibir datos. Una zona llamada «T3 …» o «CAP …» es un sistema troncalizado, solo para escuchar.</p><p><b>Solo desde el handy:</b> mensajes APRS, indicativo y ruta APRS.</p><p><b>CSV:</b> importa o exporta planillas. <b>General:</b> imagen de inicio. <b>Ajustes de radio:</b> pantalla, sonido, radio y energía. <b>Escaneo:</b> frecuencias a saltear. <b>Depuración:</b> fallas anotadas por la radio. <b>Mensajes:</b> frases rápidas. <b>Satélites:</b> frecuencias y órbitas (internet). <b>Temas:</b> colores de la pantalla, y fondos de regalo para la imagen de inicio. <b>Idiomas:</b> instalá el español y elegilo en el menú del handy. <b>IDs DMR:</b> descargá user.csv de radioid.net, elegilo, filtrá por país y grabá. <b>Mapas:</b> arrastrá hasta tu zona, «Preparar» y «Grabar en el handy» (se consultan OpenStreetMap, Esri y Amazon).</p><p><b>Desarrolla:</b> Pablo Martínez<br>Esta app fue creada con la ayuda de Claude (Anthropic).</p><p>No es un producto oficial de Baofeng ni de OpenDMR.</p>', [['Aceptar', 'v']]);
     else if (a === 'nuevo') nuevo();
     else if (a === 'fotoElegir') $('#foto').click();
     else if (a === 'fotoQuitar') intentar(() => AJ.quitarImagen(cp));
+    else if (a === 'usarFondo') intentar(() => AJ.ponerImagen(cp, FONDOS[Number(k)].datos));
     else if (a === 'saltoMas') intentar(() => AJ.agregarSalto(cp, $('#salto').value));
     else if (a === 'saltoMenos') intentar(() => AJ.quitarSalto(cp, k));
     else if (a === 'mas') { const r = b.getBoundingClientRect(); pintar(); menuFila(r.left, r.bottom); }

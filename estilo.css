@@ -31,6 +31,7 @@ footer{min-height:28px;border-top:1px solid var(--linea);background:var(--panel)
 #aviso{color:var(--err);font-weight:600}
 .ajustes{flex-wrap:wrap;overflow:auto;align-content:flex-start}.ajustes .card{flex:1 1 380px;padding:12px;overflow:visible}.ajustes .g{grid-template-columns:200px 1fr;margin-top:8px}
 .imagen{display:flex;gap:14px;margin-top:8px}.imagen canvas{width:180px;height:240px;border:5px solid #222;border-radius:9px;background:#000;flex:none}.imagen div{display:flex;flex-direction:column;gap:10px;align-items:flex-start}.imagen label input{height:auto}
+.fondos{display:flex;gap:12px;margin-top:8px;flex-wrap:wrap}.fondo{display:flex;flex-direction:column;align-items:center;gap:6px}.fondo canvas{width:90px;height:120px;border:3px solid #222;border-radius:7px;background:#000}
 .sats{flex:1;overflow:auto}.sats td{padding:3px}.sats input{width:100%;min-width:0;padding:4px}.frases{grid-template-columns:110px 1fr}
 .listaTemas{display:flex;flex-direction:column;gap:8px;padding:10px;overflow:auto}.colores{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.colores label{display:flex;align-items:center;gap:8px}.colores input{width:54px;height:34px;padding:2px;flex:none}
 .muestra{width:200px;flex:none;align-self:flex-start;border:6px solid #222;border-radius:10px;display:flex;flex-direction:column;gap:8px;text-align:center;padding-bottom:10px}.muestra div{padding:5px}.muestra b{font-size:22px}
