@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.18.0 (19/12/2026)
+
+- Nueva sección **Atajos de teclado**: qué tecla (sola o con SK1/SK2, mantenida o no) hace cada acción, igual que Opciones → Teclado en el handy, pero sin tener que tocarlo desde la radio. Si una tecla ya la usaba otra acción de la misma pantalla, se la saca sola (como hace el firmware). Incluye el atajo nuevo «Canal nuevo directo».
+
 ## 0.17.0 (19/12/2026)
 
 - Temas: 3 fondos de regalo para la imagen de inicio (de LU3EEW, del firmware Peperina Reloaded), con su vista previa; se usan con un clic, sin tener que buscar una foto propia.

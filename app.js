@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.17.0';
+  const VERSION = '0.18.0';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {
@@ -10,6 +10,7 @@
     vfo: 'M4 9h16v11H4zM7 9l10-6M9 15a2 2 0 104 0 2 2 0 00-4 0M16 13h1', aprs: 'M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12a2 2 0 100-4 2 2 0 000 4z',
     general: 'M4 4h16v16H4zM9 10a2 2 0 104 0 2 2 0 00-4 0M7 17c0-4 8-4 8 0M16 8h2',
     ajustes: 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M16 4v4M8 10v4M18 16v4', escaneo: 'M20 12a8 8 0 11-3-6M20 4v5h-5M8 12h8',
+    atajos: 'M3 6h18v12H3zM6 9h.01M9 9h.01M12 9h.01M15 9h.01M18 9h.01M6 12h.01M9 12h.01M12 12h.01M15 12h.01M18 12h.01M8 15h8',
     escribir: 'M12 20V8M7 13l5-5 5 5M5 4h14',
     csv: 'M4 4h16v16H4zM4 9h16M4 15h16M10 4v16',
     depuracion: 'M8 8h8v8a4 4 0 01-8 0zM9 5l2 3M15 5l-2 3M4 12h4M16 12h4M5 19l3-2M19 19l-3-2',
@@ -29,7 +30,7 @@
     ['Programación', [['canales', 'Canales'], ['zonas', 'Zonas'], ['contactos', 'Contactos'], ['listas', 'Listas TG'], ['vfo', 'VFO'], ['escaneo', 'Escaneo']]],
     ['Comunicación', [['aprs', 'APRS'], ['mensajes', 'Mensajes'], ['satelites', 'Satélites'], ['ids', 'IDs DMR']]],
     ['Mapas', [['mapas', 'Mapas']]],
-    ['Radio', [['general', 'General'], ['ajustes', 'Ajustes de radio'], ['temas', 'Temas'], ['idiomas', 'Idiomas'], ['depuracion', 'Depuración']]],
+    ['Radio', [['general', 'General'], ['ajustes', 'Ajustes de radio'], ['atajos', 'Atajos de teclado'], ['temas', 'Temas'], ['idiomas', 'Idiomas'], ['depuracion', 'Depuración']]],
   ];
   const SECCIONES = MENU.flatMap(([, l]) => l);
 
@@ -421,6 +422,21 @@
     const grupos = [...new Set(AJ.CAMPOS.map((c) => c[2]))];
     return titulo('Ajustes de radio', 'Se guardan en el archivo', '') + `<div class="f ajustes">${grupos.map((g) => `<div class="card"><h3>${g}</h3><div class="g">${AJ.CAMPOS.filter((c) => c[2] === g).map(control).join('')}</div></div>`).join('')}</div>`;
   }
+  const PANTALLA_ATAJO = { canal: 'Canal', vfo: 'VFO', ambas: 'Canal y VFO', bloqueado: 'Teclado bloqueado' };
+  const nombreAtajo = (a) => IDIOMA_ES.strings[a.textId] || a.textId;
+  const teclaAtajo = (a) => (a.tecla === AJ.SIN_TECLA ? 'Ninguna' : AJ.TECLAS[a.tecla] + (a.sk1 ? ' + SK1' : '') + (a.sk2 ? ' + SK2' : '') + (a.mantener ? ' (mantenida)' : ''));
+  function verAtajos() {
+    const l = AJ.atajos(cp);
+    if (!l.some((a) => a.n === sel)) sel = l[0].n;
+    const a = l.find((x) => x.n === sel);
+    const filas = l.map((x) => fila(x.n, [esc(nombreAtajo(x)), PANTALLA_ATAJO[x.pantalla], esc(teclaAtajo(x)), x.porDefecto ? 'De fábrica' : 'Cambiado']));
+    const opsTeclas = AJ.TECLAS.map((t, i) => [i, t]).concat([[AJ.SIN_TECLA, 'Ninguna']]);
+    const ficha = `<h3>${esc(nombreAtajo(a))}</h3><p>Pantalla: ${PANTALLA_ATAJO[a.pantalla]}.</p>
+      <div class="g">${lista('Tecla', 'tecla', a.tecla, opsTeclas)}${marca('Con SK1', 'sk1', a.sk1)}${marca('Con SK2', 'sk2', a.sk2)}${marca('Mantenida (pulsación larga)', 'mantener', a.mantener)}</div>
+      ${a.porDefecto ? '<p><small>De fábrica.</small></p>' : boton('restaurarAtajo', 'Restaurar de fábrica', 'quitar', '', `data-k="${a.n}"`)}`;
+    return titulo('Atajos de teclado', `${l.length} acciones`, boton('restaurarAtajos', 'Restaurar todos', 'quitar'))
+      + `<div class="f"><div class="card" style="flex:1">${tabla(['Acción', 'Pantalla', 'Tecla', 'Estado'], filas)}</div><div class="card lado">${ficha}</div></div>`;
+  }
   function verEscaneo() {
     const l = AJ.saltos(cp);
     return titulo('Escaneo', `${l.length} de 32 frecuencias`, '') + `<div class="f"><div class="card" style="width:460px;padding:12px"><h3>El escaneo de VFO saltea</h3><div class="enc"><input id="salto" placeholder="Frecuencia en MHz" aria-label="Frecuencia en MHz">${boton('saltoMas', 'Añadir', 'mas', 'v')}</div>
@@ -530,7 +546,7 @@
     else { const c = conjunto(); confirmar(`¿Quitar la ${c.palabra}?`, c.todos.find((z) => z.i === id).nombre, () => c.quitar(cp, id)); }
   }
   function menuFila(x, y) {
-    if (['vfo', 'general', 'ajustes', 'escaneo', 'depuracion', 'mensajes', 'satelites', 'temas', 'mapas', 'ids', 'idiomas'].includes(sec)) return;
+    if (['vfo', 'general', 'ajustes', 'atajos', 'escaneo', 'depuracion', 'mensajes', 'satelites', 'temas', 'mapas', 'ids', 'idiomas'].includes(sec)) return;
     if (sec === 'aprs') return sel === null ? undefined : menu(x, y, [['duplicar', 'Duplicar', duplicar]]);
     const items = [['mas', 'Añadir', nuevo]];
     if (sec === 'canales' && sel !== null) items.push(['duplicar', 'Duplicar', duplicar]);
@@ -551,6 +567,7 @@
     else if (sec === 'aprs') $('main').innerHTML = verAprs();
     else if (sec === 'general') { $('main').innerHTML = verGeneral(); dibujarImagen(); }
     else if (sec === 'ajustes') $('main').innerHTML = verAjustes();
+    else if (sec === 'atajos') $('main').innerHTML = verAtajos();
     else if (sec === 'escaneo') $('main').innerHTML = verEscaneo();
     else if (sec === 'depuracion') $('main').innerHTML = verDepuracion();
     else if (sec === 'mensajes') $('main').innerHTML = verMensajes();
@@ -606,13 +623,15 @@
     else if (a === 'regGuardar') bajar(registros, 'registros-radio.txt');
     else if (a === 'abrir') $('#archivo').click();
     else if (a === 'guardar') guardarArchivo();
-    else if (a === 'ayuda') dialogo('Ayuda · MiHandy ' + VERSION, '<p>1. <b>Leer de la radio</b> (prendida, con el cable) o <b>Abrir</b> un archivo .opendmr (Ctrl+O).</p><p>2. Elegí una fila y cambiá los datos a la derecha. Clic derecho: más opciones.</p><p>3. <b>Guardar</b> (Ctrl+S): crea un archivo nuevo; el original no se toca.</p><p>4. <b>Escribir en la radio</b>: manda solo lo que cambiaste desde que la leíste, con copia previa.</p><p><b>Zonas:</b> «Zona de datos» crea los canales de ACARS y VDL2 (solo reciben). En el handy: Menú → Recibir datos. Una zona llamada «T3 …» o «CAP …» es un sistema troncalizado, solo para escuchar.</p><p><b>Solo desde el handy:</b> mensajes APRS, indicativo y ruta APRS.</p><p><b>CSV:</b> importa o exporta planillas. <b>General:</b> imagen de inicio. <b>Ajustes de radio:</b> pantalla, sonido, radio y energía. <b>Escaneo:</b> frecuencias a saltear. <b>Depuración:</b> fallas anotadas por la radio. <b>Mensajes:</b> frases rápidas. <b>Satélites:</b> frecuencias y órbitas (internet). <b>Temas:</b> colores de la pantalla, y fondos de regalo para la imagen de inicio. <b>Idiomas:</b> instalá el español y elegilo en el menú del handy. <b>IDs DMR:</b> descargá user.csv de radioid.net, elegilo, filtrá por país y grabá. <b>Mapas:</b> arrastrá hasta tu zona, «Preparar» y «Grabar en el handy» (se consultan OpenStreetMap, Esri y Amazon).</p><p><b>Desarrolla:</b> Pablo Martínez<br>Esta app fue creada con la ayuda de Claude (Anthropic).</p><p>No es un producto oficial de Baofeng ni de OpenDMR.</p>', [['Aceptar', 'v']]);
+    else if (a === 'ayuda') dialogo('Ayuda · MiHandy ' + VERSION, '<p>1. <b>Leer de la radio</b> (prendida, con el cable) o <b>Abrir</b> un archivo .opendmr (Ctrl+O).</p><p>2. Elegí una fila y cambiá los datos a la derecha. Clic derecho: más opciones.</p><p>3. <b>Guardar</b> (Ctrl+S): crea un archivo nuevo; el original no se toca.</p><p>4. <b>Escribir en la radio</b>: manda solo lo que cambiaste desde que la leíste, con copia previa.</p><p><b>Zonas:</b> «Zona de datos» crea los canales de ACARS y VDL2 (solo reciben). En el handy: Menú → Recibir datos. Una zona llamada «T3 …» o «CAP …» es un sistema troncalizado, solo para escuchar.</p><p><b>Solo desde el handy:</b> mensajes APRS, indicativo y ruta APRS.</p><p><b>CSV:</b> importa o exporta planillas. <b>General:</b> imagen de inicio. <b>Ajustes de radio:</b> pantalla, sonido, radio y energía. <b>Atajos de teclado:</b> qué hace cada tecla (y combinación con SK1/SK2), igual que Opciones → Teclado en el handy, pero más cómodo. <b>Escaneo:</b> frecuencias a saltear. <b>Depuración:</b> fallas anotadas por la radio. <b>Mensajes:</b> frases rápidas. <b>Satélites:</b> frecuencias y órbitas (internet). <b>Temas:</b> colores de la pantalla, y fondos de regalo para la imagen de inicio. <b>Idiomas:</b> instalá el español y elegilo en el menú del handy. <b>IDs DMR:</b> descargá user.csv de radioid.net, elegilo, filtrá por país y grabá. <b>Mapas:</b> arrastrá hasta tu zona, «Preparar» y «Grabar en el handy» (se consultan OpenStreetMap, Esri y Amazon).</p><p><b>Desarrolla:</b> Pablo Martínez<br>Esta app fue creada con la ayuda de Claude (Anthropic).</p><p>No es un producto oficial de Baofeng ni de OpenDMR.</p>', [['Aceptar', 'v']]);
     else if (a === 'nuevo') nuevo();
     else if (a === 'fotoElegir') $('#foto').click();
     else if (a === 'fotoQuitar') intentar(() => AJ.quitarImagen(cp));
     else if (a === 'usarFondo') intentar(() => AJ.ponerImagen(cp, FONDOS[Number(k)].datos));
     else if (a === 'saltoMas') intentar(() => AJ.agregarSalto(cp, $('#salto').value));
     else if (a === 'saltoMenos') intentar(() => AJ.quitarSalto(cp, k));
+    else if (a === 'restaurarAtajo') intentar(() => AJ.restaurarAtajo(cp, k));
+    else if (a === 'restaurarAtajos') confirmar('¿Restaurar todos los atajos de teclado?', 'Vuelven a ser los de fábrica.', () => AJ.restaurarAtajos(cp));
     else if (a === 'mas') { const r = b.getBoundingClientRect(); pintar(); menuFila(r.left, r.bottom); }
     else {
       const c = conjunto(), l = c.todos.find((z) => z.i === sel)[c.clave].slice();
@@ -649,6 +668,7 @@
       else if (sec === 'aprs') CP.ponerAprs(cp, id, k, v);
       else if (sec === 'general') CP.ponerGeneral(cp, k, v);
       else if (sec === 'ajustes') AJ.ponerAjuste(cp, k, v);
+      else if (sec === 'atajos') { const x = AJ.atajos(cp).find((a) => a.n === id); AJ.ponerAtajo(cp, id, { tecla: k === 'tecla' ? Number(v) : x.tecla, sk1: k === 'sk1' ? v : x.sk1, sk2: k === 'sk2' ? v : x.sk2, mantener: k === 'mantener' ? v : x.mantener }); }
       else if (sec === 'mensajes') EX.ponerFrase(cp, Number(k), v);
       else if (sec === 'satelites') { const [i, c] = k.split(':'); EX.ponerSatelite(cp, Number(i), c, v); }
       else if (sec === 'temas') { if (k === 'nombreTema') EX.nombrarTema(cp, temaSel, v); else EX.ponerColor(cp, temaSel, Number(k), v); }

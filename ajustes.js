@@ -3,6 +3,7 @@
 (function (raiz) {
   'use strict';
   const BASE = 128 * 1024, AJ = 0x604B, IMG = 1, SALTOS = 0x44540005, LARGO_IMG = 32 + 38400, MAX_SALTOS = 32;
+  const ATAJOS_TIPO = 0x44540002, ATAJOS_CUPOS = 32, ATAJOS_VERSION_MAX = 10, LARGO_ATAJOS = 4 + 4 * ATAJOS_CUPOS;
   const u32 = (m, a) => (m[a] | (m[a + 1] << 8) | (m[a + 2] << 16) | (m[a + 3] << 24)) >>> 0;
   const p32 = (m, a, v) => { for (let i = 0; i < 4; i++) m[a + i] = (v >>> (8 * i)) & 255; };
   const lista = (o) => o.map((t, i) => [i, t]);
@@ -135,6 +136,108 @@
   }
   const quitarSalto = (cp, i) => guardarSaltos(cp, saltos(cp).filter((_, k) => k !== i));
 
-  const AJUSTES = { buscar, bloque, CAMPOS, ajustes, ponerAjuste, imagen, ponerImagen, quitarImagen, saltos, agregarSalto, quitarSalto, LARGO_IMG };
+  // ---- atajos de teclado (keymap.c, custom_data CUSTOM_DATA_TYPE_KEYMAP): mantener, ranura (clic derecho) ----
+  // Las teclas en el orden del firmware (ui.h): código = posición en esta lista; SIN_TECLA: ninguna asignada
+  const TECLAS = ['Verde (Menú)', '3', '2', '1', 'Izquierda', '6', '5', '4', 'Derecha', '9', '8', '7', 'Rojo (Atrás)',
+    '#', '0', '*', 'Arriba', 'Abajo', 'SK1', 'SK2', 'PTT'];
+  const SIN_TECLA = TECLAS.length; // 21: UI_KEY_COUNT
+  const PANTALLA = { canal: 1, vfo: 2, ambas: 3, bloqueado: 4 };
+  // [TEXT_KEY_id, dónde actúa, tecla de fábrica, con SK1, con SK2, mantenida]: en el orden de keymap_action_t,
+  // desde 1 (0 es KEYMAP_NONE, no se muestra). Si el archivo tiene un atajo guardado con una versión de keymap
+  // vieja, se lee tal cual está: no se repiten acá las migraciones que hace el firmware al cargarlo (keymap.c
+  // keymap_load()); en un archivo recién leído de una radio con el firmware al día esto no pasa.
+  const ACCIONES = [
+    ['TEXT_KEY_NUMBER_ENTRY', 'ambas', 13, 0, 0, 0],
+    ['TEXT_KEY_CONTACT_LIST', 'ambas', 13, 0, 1, 0],
+    ['TEXT_KEY_REVERSE', 'canal', 13, 0, 0, 1],
+    ['TEXT_KEY_TS_BANDWIDTH', 'ambas', 15, 0, 0, 0],
+    ['TEXT_KEY_TS_CLEAR', 'ambas', 15, 0, 0, 1],
+    ['TEXT_KEY_MODE', 'ambas', 15, 1, 0, 0],
+    ['TEXT_KEY_TG_SQUELCH_UP', 'ambas', 8, 0, 0, 0],
+    ['TEXT_KEY_TG_SQUELCH_DOWN', 'ambas', 4, 0, 0, 0],
+    ['TEXT_KEY_POWER_UP', 'ambas', 8, 0, 1, 0],
+    ['TEXT_KEY_POWER_DOWN', 'ambas', 4, 0, 1, 0],
+    ['TEXT_KEY_POWER_USER', 'ambas', 8, 0, 1, 1],
+    ['TEXT_KEY_ZONE_UP', 'canal', 16, 0, 1, 0],
+    ['TEXT_KEY_ZONE_DOWN', 'canal', 17, 0, 1, 0],
+    ['TEXT_KEY_TX_UP', 'vfo', 16, 0, 1, 0],
+    ['TEXT_KEY_TX_DOWN', 'vfo', 17, 0, 1, 0],
+    ['TEXT_KEY_TG_FROM_CALL', 'ambas', 19, 0, 0, 0],
+    ['TEXT_FM_RADIO', 'ambas', 18, 0, 0, 0],
+    ['TEXT_KEY_SCAN_UP', 'ambas', 16, 1, 0, 0],
+    ['TEXT_KEY_SCAN_DOWN', 'ambas', 17, 1, 0, 0],
+    ['TEXT_KEY_APRS_TOGGLE', 'ambas', 3, 1, 0, 0],
+    ['TEXT_KEY_APRS_SEND', 'ambas', 1, 1, 0, 0],
+    ['TEXT_KEY_LOCK', 'ambas', 13, 1, 0, 0],
+    ['TEXT_KEY_UNLOCK', 'bloqueado', 13, 1, 0, 0],
+    ['TEXT_KEY_MONITOR', 'ambas', SIN_TECLA, 0, 0, 0],
+    ['TEXT_KEY_MONITOR_HOLD', 'ambas', SIN_TECLA, 0, 0, 0],
+    ['TEXT_KEY_P25_HOLD', 'ambas', SIN_TECLA, 0, 0, 0],
+    ['TEXT_KEY_VFO_TO_NEW_CHANNEL', 'vfo', SIN_TECLA, 0, 0, 0],
+  ];
+  function hayAtajosPropios(cp) {
+    const b = buscar(cp, ATAJOS_TIPO);
+    if (b.datos === undefined || b.largo !== LARGO_ATAJOS) return false;
+    const v = u32(cp.m, b.datos);
+    return v >= 1 && v <= ATAJOS_VERSION_MAX;
+  }
+  function atajos(cp) {
+    const propio = hayAtajosPropios(cp) ? buscar(cp, ATAJOS_TIPO).datos : null;
+    return ACCIONES.map(([textId, pantalla, tk, defSk1, defSk2, defMant], i) => {
+      const n = i + 1, base = propio ? propio + 4 + 4 * n : null;
+      const tecla = base ? cp.m[base] : tk;
+      const mods = base ? cp.m[base + 1] : (defSk1 ? 1 : 0) | (defSk2 ? 2 : 0);
+      const mantener = !!(base ? cp.m[base + 2] : defMant);
+      return {
+        n, textId, pantalla, tecla, sk1: !!(mods & 1), sk2: !!(mods & 2), mantener,
+        porDefecto: tecla === tk && !!(mods & 1) === !!defSk1 && !!(mods & 2) === !!defSk2 && mantener === !!defMant,
+      };
+    });
+  }
+  // Crea el bloque si hace falta, con todos los cupos de fábrica (como keymap_defaults())
+  function basePropia(cp) {
+    const a = bloque(cp, ATAJOS_TIPO, LARGO_ATAJOS);
+    if (u32(cp.m, a) !== 0xFFFFFFFF) return a;
+    p32(cp.m, a, ATAJOS_VERSION_MAX);
+    for (let i = 0; i < ATAJOS_CUPOS; i++) {
+      const acc = ACCIONES[i - 1], base = a + 4 + 4 * i;
+      const [tecla, mods, mantener] = acc ? [acc[2], (acc[3] ? 1 : 0) | (acc[4] ? 2 : 0), acc[5] ? 1 : 0] : [SIN_TECLA, 0, 0];
+      cp.m[base] = tecla; cp.m[base + 1] = mods; cp.m[base + 2] = mantener; cp.m[base + 3] = 0;
+    }
+    return a;
+  }
+  function escribirAtajo(cp, n, tecla, sk1, sk2, mantener) {
+    const a = basePropia(cp), base = a + 4 + 4 * n;
+    cp.m[base] = tecla; cp.m[base + 1] = (sk1 ? 1 : 0) | (sk2 ? 2 : 0); cp.m[base + 2] = mantener ? 1 : 0;
+  }
+  function ponerAtajo(cp, n, datos) {
+    const accion = ACCIONES[n - 1];
+    if (!accion) throw new Error('Acción desconocida.');
+    if (datos.tecla !== SIN_TECLA) {
+      // La misma tecla en otra acción de una pantalla en común se la saca a esa otra (keymap_set(), keymap.c)
+      atajos(cp).forEach((x) => {
+        if (x.n === n || !(PANTALLA[accion[1]] & PANTALLA[x.pantalla])) return;
+        if (x.tecla === datos.tecla && x.sk1 === !!datos.sk1 && x.sk2 === !!datos.sk2 && x.mantener === !!datos.mantener) {
+          escribirAtajo(cp, x.n, SIN_TECLA, false, false, false);
+        }
+      });
+    }
+    escribirAtajo(cp, n, datos.tecla, !!datos.sk1, !!datos.sk2, !!datos.mantener);
+  }
+  function restaurarAtajo(cp, n) {
+    const accion = ACCIONES[n - 1];
+    if (!accion) throw new Error('Acción desconocida.');
+    escribirAtajo(cp, n, accion[2], !!accion[3], !!accion[4], !!accion[5]);
+  }
+  // Vuelve a "sin personalizar": el handy usa los atajos de fábrica, como si nunca se hubiera tocado nada
+  function restaurarAtajos(cp) {
+    const b = buscar(cp, ATAJOS_TIPO);
+    if (b.datos !== undefined) cp.m.fill(0xFF, b.datos, b.datos + b.largo);
+  }
+
+  const AJUSTES = {
+    buscar, bloque, CAMPOS, ajustes, ponerAjuste, imagen, ponerImagen, quitarImagen, saltos, agregarSalto, quitarSalto, LARGO_IMG,
+    TECLAS, SIN_TECLA, atajos, ponerAtajo, restaurarAtajo, restaurarAtajos,
+  };
   if (typeof module !== 'undefined') module.exports = AJUSTES; else raiz.AJ = AJUSTES;
 })(this);
