@@ -37,3 +37,4 @@ footer{min-height:28px;border-top:1px solid var(--linea);background:var(--panel)
 .dlg.ancho{width:min(900px,95vw);max-width:95vw}.catalogo{max-height:50vh;overflow:auto;margin-top:8px}.catalogo input{width:22px;height:22px}.catalogo small{opacity:.75}
 .mapas .card{padding:10px;overflow:auto}.mapas #selector{width:440px;max-width:100%;border-radius:8px;cursor:grab;background:#888;touch-action:none;margin-top:8px}.mapas .op{display:flex;flex-direction:column;gap:8px;width:230px;flex:none}.mapas .op input[type=checkbox]{height:auto}.mapas #comoSeVe{width:210px;background:#000;border-radius:8px}
 nav h4{margin:8px 8px 2px;font-size:13px;text-transform:uppercase;letter-spacing:.4px;opacity:.75}nav h4:first-child{margin-top:0}nav button{min-height:0;height:31px;margin-bottom:0}
+.sistema{margin:8px;padding:8px 10px;border:2px solid var(--ac);border-radius:10px}.sistema p{margin:4px 0;font-size:15px}.sistema td{white-space:normal}

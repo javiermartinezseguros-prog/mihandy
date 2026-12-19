@@ -231,6 +231,22 @@
   }
   const quitarZona = (cp, i) => pbit(cp.m, A_ZONAS_USO, i, 0);
 
+  // Canales para «Recibir datos» del firmware: solo recepción. POCSAG no tiene una frecuencia única: no va.
+  const DATOS = [['ACARS 131.550', 131.55, 'AM'], ['VDL2 136.975', 136.975, 'FM']];
+  function zonaDatos(cp) {
+    if (zonas(cp).some((z) => z.nombre === 'DATOS')) throw new Error('Ya hay una zona DATOS.');
+    if (zonas(cp).length >= ZONAS_MAX) throw new Error('No entran más zonas.');
+    if (canales(cp).length + DATOS.length > 1024) throw new Error('No entran más canales.');
+    const nuevos = DATOS.map(([nom, mhz, modo]) => {
+      const n = agregarCanal(cp);
+      Object.entries({ nombre: nom, modo, rx: mhz, tx: mhz, soloRx: true }).forEach(([k, v]) => ponerCanal(cp, n, k, v));
+      return n;
+    });
+    const i = agregarZona(cp, 'DATOS');
+    ponerZona(cp, i, { canales: nuevos });
+    return i;
+  }
+
   // ---- contactos (1..1024) ----
   const dirContacto = (i) => A_CONTACTOS + (i - 1) * 24;
   function contactos(cp) {
@@ -310,7 +326,7 @@
   }
 
   const CP = {
-    CAB, TAM, VFO_A, VFO_B, general, ponerGeneral, aprs, ponerAprs, duplicarAprs, POTENCIAS, MODOS, abrir, guardar, canales, canal, ponerCanal, agregarCanal, quitarCanal,
+    zonaDatos, CAB, TAM, VFO_A, VFO_B, general, ponerGeneral, aprs, ponerAprs, duplicarAprs, POTENCIAS, MODOS, abrir, guardar, canales, canal, ponerCanal, agregarCanal, quitarCanal,
     zonas, ponerZona, agregarZona, ampliarZonas, quitarZona, contactos, ponerContacto, agregarContacto, quitarContacto,
     grupos, ponerGrupo, agregarGrupo, quitarGrupo,
   };

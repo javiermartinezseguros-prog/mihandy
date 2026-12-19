@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.16.0 (18/12/2026)
+
+- Zonas: botón «Zona de datos» (ACARS 131.550 y VDL2 136.975, solo recepción).
+- Zonas «T3 …» y «CAP …»: muestra cómo las lee el handy.
+- Modos M17 y D-STAR marcados: no están en el firmware nuevo.
+- Ayuda de las funciones nuevas.
+
+## 0.15.1 (18/12/2026)
+
+- Arreglo: «Instalar otro (archivo .json)» fallaba al abrir el cable (Windows y Linux). Ahora pide confirmar con un botón.
+- El español incluido suma los textos nuevos del firmware (recibir datos, mensajes APRS, Tier III).
+
 ## 0.15.0 (16/12/2026)
 - Menú agrupado por títulos: Programación, Comunicación, Mapas y Radio.
 

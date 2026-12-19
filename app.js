@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.15.0';
+  const VERSION = '0.16.0';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {
@@ -397,7 +397,7 @@
   function datosCanal(c, contactos, grupos, p = '') {  // p: prefijo del VFO (A: o B:)
       const dmr = c.modo === 'DMR', fm = c.modo === 'FM';
       const campo_ = (e, k, v) => campo(e, p + k, v), lista_ = (e, k, v, o) => lista(e, p + k, v, o), marca_ = (e, k, v) => marca(e, p + k, v);
-      return `${lista_('Modo', 'modo', c.modo, CP.MODOS.map((m) => [m, m]))}
+      return `${lista_('Modo', 'modo', c.modo, CP.MODOS.map((m) => [m, m === 'M17' || m === 'D-STAR' ? m + ' (no está en este firmware)' : m]))}
         ${campo_('Recibe (MHz)', 'rx', c.rx.toFixed(5))}${campo_('Transmite (MHz)', 'tx', c.tx.toFixed(5))}${marca_('Solo recibir', 'soloRx', c.soloRx)}
         ${lista_('Potencia', 'potencia', c.potencia, CP.POTENCIAS.map((p, i) => [i, p]))}
         ${fm ? campo_('Subtono Rx', 'tonoRx', c.tonoRx) + campo_('Subtono Tx', 'tonoTx', c.tonoTx) + lista_('Ancho', 'ancho', c.ancho, [[12.5, '12,5 kHz'], [25, '25 kHz']]) : ''}
@@ -468,6 +468,20 @@
     return titulo('Contactos', `${todos.length} contactos`, lupa() + boton('nuevo', 'Añadir', 'mas', 'v'))
       + `<div class="f"><div class="card" style="flex:1">${tabla(['N.º', 'Nombre', 'ID', 'Tipo', 'Ranura'], filas)}</div><div class="card lado">${ficha}</div></div>`;
   }
+  // Una zona «T3 …» o «CAP …» es un sistema troncalizado que el handy solo escucha: qué lee de cada canal
+  function ayudaSistema(z) {
+    const cap = /^cap /i.test(z.nombre);
+    if (!cap && !/^t3 /i.test(z.nombre)) return '';
+    const filas = z.canales.map((n, k) => {
+      const c = CP.canal(cp, n), num = /(\d+)\s*$/.exec(c.nombre), lcn = num && Number(num[1]) >= 1 && Number(num[1]) <= 4095 ? Number(num[1]) : k + 1;
+      const falla = c.modo !== 'DMR' ? 'No es DMR: se ignora' : cap && lcn > 8 ? 'Número mayor que 8' : k >= 16 ? 'Pasa de 16: se ignora' : '';
+      return `<tr><td>${esc(c.nombre)}</td><td>${falla || (!cap && /^cc/i.test(c.nombre) ? 'Control · ' : '') + 'n.º ' + lcn}</td></tr>`;
+    });
+    return `<div class="sistema"><h3>${cap ? 'Capacity Plus' : 'DMR Tier III'}: solo escucha</h3>
+      <p>${cap ? 'Un canal por repetidora, con su número (1 a 8) al final del nombre. Solo en el firmware de uso propio.' : 'Los canales que empiezan con «CC» son de control. El número al final del nombre es el canal lógico.'}</p>
+      <p>Grupos: el contacto y la Lista TG del canal elegido en el handy. Sin ninguno, todos.</p>
+      ${filas.length ? tabla2(['Canal', 'El handy lo toma como'], filas.join('')) : ''}</div>`;
+  }
   function verConjunto(t, todos, disponibles, clave, maximo) {  // zonas y listas TG: nombre + miembros ordenados
     if (!todos.some((z) => z.i === sel)) sel = todos.length ? todos[0].i : null;
     const z = todos.find((x) => x.i === sel);
@@ -478,10 +492,10 @@
       const dentro = z[clave].map((id, k) => `<tr><td>${esc(nombreDe.get(id) || '¿' + id + '?')}</td><td style="text-align:right"><button data-a="arriba" data-k="${k}" aria-label="Subir">${ico('subir')}</button> <button data-a="abajo" data-k="${k}" aria-label="Bajar">${ico('bajar')}</button> <button data-a="sacar" data-k="${k}" aria-label="Sacar">✕</button></td></tr>`);
       const fuera = disponibles.filter((d) => !z[clave].includes(d.id) && coincide(d.nombre))
         .map((d) => `<tr><td>${esc(d.nombre)}</td><td style="text-align:right"><button data-a="poner" data-k="${d.id}" aria-label="Agregar" ${z[clave].length >= maximo ? 'disabled' : ''}>＋</button></td></tr>`);
-      medio = `<div class="card" style="flex:1"><div class="enc"><input id="c-nombre" data-k="nombre" value="${esc(z.nombre)}" aria-label="Nombre"><small>${z[clave].length}/${maximo}</small></div><table><tbody>${dentro.join('')}</tbody></table></div>
+      medio = `<div class="card" style="flex:1"><div class="enc"><input id="c-nombre" data-k="nombre" value="${esc(z.nombre)}" aria-label="Nombre"><small>${z[clave].length}/${maximo}</small></div>${clave === 'canales' ? ayudaSistema(z) : ''}<table><tbody>${dentro.join('')}</tbody></table></div>
         <div class="card" style="flex:1"><div class="enc">${lupa()}</div><table><thead><tr><th>Para agregar</th><th></th></tr></thead><tbody>${fuera.join('')}</tbody></table></div>`;
     }
-    return titulo(t, `${todos.length}` + (t === 'Zonas' ? ` · hasta ${maximo} canales cada una` : ''), (t === 'Zonas' && maximo === 16 ? boton('ampliar', 'Ampliar a 80 canales', 'mas') : '') + boton('nuevo', 'Añadir', 'mas', 'v')) + `<div class="f"><div class="card col">${tabla(['Nombre', clave === 'canales' ? 'Canales' : 'Contactos'], filas)}</div>${medio}</div>`;
+    return titulo(t, `${todos.length}` + (t === 'Zonas' ? ` · hasta ${maximo} canales cada una` : ''), (t === 'Zonas' && maximo === 16 ? boton('ampliar', 'Ampliar a 80 canales', 'mas') : '') + (t === 'Zonas' ? boton('zonaDatos', 'Zona de datos', 'mas') : '') + boton('nuevo', 'Añadir', 'mas', 'v')) + `<div class="f"><div class="card col">${tabla(['Nombre', clave === 'canales' ? 'Canales' : 'Contactos'], filas)}</div>${medio}</div>`;
   }
   const conjunto = () => (sec === 'zonas'
     ? { todos: CP.zonas(cp), clave: 'canales', poner: CP.ponerZona, agregar: CP.agregarZona, quitar: CP.quitarZona, max: cp.porZona, palabra: 'zona', disp: () => CP.canales(cp).map((n) => ({ id: n, nombre: CP.canal(cp, n).nombre })) }
@@ -579,11 +593,12 @@
     else if (a === 'nuevoTema') intentar(() => { temaSel = EX.nuevoTema(cp, temaSel); });
     else if (a === 'quitarTema') intentar(() => { EX.quitarTema(cp, temaSel); if (temaSel >= 0x40) temaSel = 0; });
     else if (a === 'ampliar') dialogo('80 canales por zona', '<p>Se reacomodan las zonas en el archivo. Los canales y su orden no cambian. El firmware ya lo admite.</p><p>Después apretá <b>Escribir en la radio</b>.</p>', [['Cancelar', 'r'], ['Ampliar', 'v', () => intentar(() => CP.ampliarZonas(cp))]]);
+    else if (a === 'zonaDatos') intentar(() => { sel = CP.zonaDatos(cp); });
     else if (a === 'regLeer') bajarRegistros();
     else if (a === 'regGuardar') bajar(registros, 'registros-radio.txt');
     else if (a === 'abrir') $('#archivo').click();
     else if (a === 'guardar') guardarArchivo();
-    else if (a === 'ayuda') dialogo('Ayuda · MiHandy ' + VERSION, '<p>1. <b>Leer de la radio</b> (prendida, con el cable) o <b>Abrir</b> un archivo .opendmr (Ctrl+O).</p><p>2. Elegí una fila y cambiá los datos a la derecha. Clic derecho: más opciones.</p><p>3. <b>Guardar</b> (Ctrl+S): crea un archivo nuevo; el original no se toca.</p><p>4. <b>Escribir en la radio</b>: manda solo lo que cambiaste desde que la leíste, con copia previa.</p><p><b>CSV:</b> importa o exporta planillas. <b>General:</b> imagen de inicio. <b>Ajustes de radio:</b> pantalla, sonido, radio y energía. <b>Escaneo:</b> frecuencias a saltear. <b>Depuración:</b> fallas anotadas por la radio. <b>Mensajes:</b> frases rápidas. <b>Satélites:</b> frecuencias y órbitas (internet). <b>Temas:</b> colores de la pantalla. <b>Idiomas:</b> instalá el español y elegilo en el menú del handy. <b>IDs DMR:</b> descargá user.csv de radioid.net, elegilo, filtrá por país y grabá. <b>Mapas:</b> arrastrá hasta tu zona, «Preparar» y «Grabar en el handy» (se consultan OpenStreetMap, Esri y Amazon).</p><p><b>Desarrolla:</b> Pablo Martínez<br>Esta app fue creada con la ayuda de Claude (Anthropic).</p><p>No es un producto oficial de Baofeng ni de OpenDMR.</p>', [['Aceptar', 'v']]);
+    else if (a === 'ayuda') dialogo('Ayuda · MiHandy ' + VERSION, '<p>1. <b>Leer de la radio</b> (prendida, con el cable) o <b>Abrir</b> un archivo .opendmr (Ctrl+O).</p><p>2. Elegí una fila y cambiá los datos a la derecha. Clic derecho: más opciones.</p><p>3. <b>Guardar</b> (Ctrl+S): crea un archivo nuevo; el original no se toca.</p><p>4. <b>Escribir en la radio</b>: manda solo lo que cambiaste desde que la leíste, con copia previa.</p><p><b>Zonas:</b> «Zona de datos» crea los canales de ACARS y VDL2 (solo reciben). En el handy: Menú → Recibir datos. Una zona llamada «T3 …» o «CAP …» es un sistema troncalizado, solo para escuchar.</p><p><b>Solo desde el handy:</b> mensajes APRS, indicativo y ruta APRS.</p><p><b>CSV:</b> importa o exporta planillas. <b>General:</b> imagen de inicio. <b>Ajustes de radio:</b> pantalla, sonido, radio y energía. <b>Escaneo:</b> frecuencias a saltear. <b>Depuración:</b> fallas anotadas por la radio. <b>Mensajes:</b> frases rápidas. <b>Satélites:</b> frecuencias y órbitas (internet). <b>Temas:</b> colores de la pantalla. <b>Idiomas:</b> instalá el español y elegilo en el menú del handy. <b>IDs DMR:</b> descargá user.csv de radioid.net, elegilo, filtrá por país y grabá. <b>Mapas:</b> arrastrá hasta tu zona, «Preparar» y «Grabar en el handy» (se consultan OpenStreetMap, Esri y Amazon).</p><p><b>Desarrolla:</b> Pablo Martínez<br>Esta app fue creada con la ayuda de Claude (Anthropic).</p><p>No es un producto oficial de Baofeng ni de OpenDMR.</p>', [['Aceptar', 'v']]);
     else if (a === 'nuevo') nuevo();
     else if (a === 'fotoElegir') $('#foto').click();
     else if (a === 'fotoQuitar') intentar(() => AJ.quitarImagen(cp));
@@ -608,7 +623,9 @@
     if (e.id === 'listaIds') { if (e.files[0]) abrirIds(e.files[0]).then(() => { e.value = ''; }); return; }
     if (e.id === 'idsPrefijos') { prefijos = e.value; filtrarIds(); return; }
     if (e.id === 'archivoIdioma') {
-      if (e.files[0]) e.files[0].text().then((t) => { const doc = JSON.parse(t); IDIOMAS.armar(doc); conRadio('Instalando…', (c) => instalarIdioma(c, doc)); }).catch(() => dialogo('No se pudo abrir', '<p>Ese archivo no es un idioma de OpenDMR.</p>', [['Cerrar', 'r']])).finally(() => { e.value = ''; });
+      if (e.files[0]) e.files[0].text().then((t) => { const doc = JSON.parse(t); IDIOMAS.armar(doc);
+        // el navegador solo abre el cable desde un clic: elegir el archivo no cuenta
+        dialogo('¿Instalar en el handy?', `<p>Idioma <b>${esc(doc.name)}</b>. El handy tiene que estar prendido y con el cable puesto.</p>`, [['Cancelar', 'r'], ['Instalar', 'v', () => conRadio('Instalando…', (c) => instalarIdioma(c, doc))]]); }).catch(() => dialogo('No se pudo abrir', '<p>Ese archivo no es un idioma de OpenDMR.</p>', [['Cerrar', 'r']])).finally(() => { e.value = ''; });
       return;
     }
     if (e.id === 'foto') { if (e.files[0]) elegirImagen(e.files[0]); e.value = ''; return; }
