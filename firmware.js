@@ -1,0 +1,264 @@
+/* Instalar firmware: graba opendmr.bin por el cable, pidiéndoselo al firmware que ya está corriendo (distinto de
+   bootloader.js, que habla con el cargador del chip al prender la radio, antes de que corra ningún firmware).
+   Protocolo fiel a tools/debug/fw_update.py y services/serial_update.c del repo del firmware: el "instalador"
+   (abajo en base64, de tools/debug/updater/updater.bin, sin tocar) se sube a una zona fija de RAM y hace de grabador.
+   Versión más simple que fw_update.py a propósito: sin la escalera de "bajar de velocidad si el cable pierde bytes"
+   ni la recuperación de una actualización cortada a mitad (eso, por ahora, sigue por tools/debug/fw_update.py). */
+(function (raiz) {
+  'use strict';
+  const UART_CLOCK = Math.floor(84000000 / 16);  // 5 250 000
+  const FAST_DIVISORS = [7, 14, 21];              // 750000, 375000, 250000 baudios
+  const LENTO = 115200;
+  const SECTOR = 4096;
+  const FLASH_BASE = 0xC000, FLASH_END = 0x100000;
+  const UPDATER_AREA = 0x44400;
+  const ERRORES = { 1: 'el sector llegó dañado', 2: 'la dirección queda fuera del área del firmware', 3: 'al releerlo salió distinto', 4: 'la memoria estaba ocupada', 5: 'el pedido se cortó' };
+
+  // El "instalador" (tools/debug/updater/updater.bin, de updater.c): se sube a la RAM del handy y graba los sectores.
+  const UPDATER_B64 = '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';
+  function updaterBytes() {
+    const bin = atob(UPDATER_B64), b = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    return b;
+  }
+
+  const TABLA_CRC = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(datos) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < datos.length; i++) c = TABLA_CRC[(c ^ datos[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const u16 = (n) => [(n >>> 8) & 255, n & 255];
+  const leerU32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  const contiene = (bytes, marca, desde = 0) => {
+    for (let i = desde; i + marca.length <= bytes.length; i++) { let ok = true; for (let j = 0; j < marca.length; j++) if (bytes[i + j] !== marca[j]) { ok = false; break; } if (ok) return i; }
+    return -1;
+  };
+
+  // ---- puerto, con cola propia (no se pierde ningún byte al esperar con límite de tiempo) ----
+  function envolver(puerto) {
+    const lector = puerto.readable.getReader();
+    let cola = new Uint8Array(0), muerto = false, error = null;
+    (async () => {
+      try {
+        while (true) {
+          const { value, done } = await lector.read();
+          if (done) { muerto = true; return; }
+          const j = new Uint8Array(cola.length + value.length); j.set(cola); j.set(value, cola.length); cola = j;
+        }
+      } catch (e) { error = e; muerto = true; }
+    })();
+    return {
+      puerto,
+      async escribir(bytes) {
+        const w = puerto.writable.getWriter();
+        try { await w.write(Uint8Array.from(bytes)); } finally { w.releaseLock(); }
+      },
+      vaciar() { cola = new Uint8Array(0); },
+      // n bytes exactos, esperando hasta ms; null si no llegan (y se descartan, como un read() de Python que no completa)
+      async leer(n, ms) {
+        const limite = Date.now() + ms;
+        while (cola.length < n) {
+          if (muerto) throw error || new Error('Se cortó la conexión con la radio.');
+          if (Date.now() >= limite) { cola = new Uint8Array(0); return null; }
+          await espera(15);
+        }
+        const r = cola.slice(0, n); cola = cola.slice(n); return r;
+      },
+      // los n bytes después de la marca, esperando hasta que aparezcan (hasta ms); null si no (y se descarta la cola)
+      async tras(marca, n, ms) {
+        const limite = Date.now() + ms;
+        while (true) {
+          const i = contiene(cola, marca);
+          if (i >= 0 && cola.length >= i + marca.length + n) { const r = cola.slice(i + marca.length, i + marca.length + n); cola = cola.slice(i + marca.length + n); return r; }
+          if (muerto) throw error || new Error('Se cortó la conexión con la radio.');
+          if (Date.now() >= limite) { cola = new Uint8Array(0); return null; }
+          await espera(15);
+        }
+      },
+      async reabrir(baudRate) {
+        await lector.cancel().catch(() => {});
+        try { lector.releaseLock(); } catch (e) { /* ya liberado */ }
+        await puerto.close();
+        await puerto.open({ baudRate });
+        return envolver(puerto);
+      },
+      async cerrar() {
+        await lector.cancel().catch(() => {});
+        try { lector.releaseLock(); } catch (e) { /* ya liberado */ }
+        await puerto.close().catch(() => {});
+      },
+    };
+  }
+  async function abrirPuerto() {
+    const puerto = await navigator.serial.requestPort();
+    await puerto.open({ baudRate: LENTO });
+    return envolver(puerto);
+  }
+
+  // ---- handshake con el firmware ya corriendo: pide "DUUPD!" y sube el instalador (services/serial_update.c) ----
+  async function arrancar(canal) {
+    canal.vaciar();
+    await canal.escribir([0x44, 0x55, 0x55, 0x50, 0x44, 0x21]);  // 'DUUPD!'
+    const tras = await canal.tras([0x44, 0x55], 1, 4000);  // 'DU' + 1 byte de estado
+    if (tras && tras[0] === 0) throw new Error('La radio rechazó el pedido: está transmitiendo.');
+    const area8 = await canal.tras([0x55, 0x50, 0x4C, 0x31], 8, 3000);  // 'UPL1' + área(4) + tamaño(4)
+    if (!area8) throw new Error('La radio no contestó al pedido de actualizar. Si quedó a mitad de una actualización anterior, apagala, volvé a prenderla, y probá con tools/debug/fw_update.py por la terminal (ahí sí se puede retomar).');
+    const area = leerU32(area8, 0), tamaño = leerU32(area8, 4);
+    const instalador = updaterBytes();
+    if (area !== UPDATER_AREA || instalador.length + SECTOR + 256 > tamaño) throw new Error('El firmware ofrece un lugar distinto del que necesita el instalador: no coincide.');
+    await canal.escribir([0x4C, ...u32(area), ...u32(instalador.length), ...instalador, ...u32(crc32(instalador))]);  // 'L'
+    const k = await canal.leer(1, 5000);
+    if (!k || k[0] !== 0x4B) throw new Error('El cargador no aceptó el instalador.');
+    await canal.escribir([0x4A, ...u32(area)]);  // 'J'
+    const j = await canal.leer(1, 5000);
+    if (!j || j[0] !== 0x4A) throw new Error('El cargador no arrancó el instalador.');
+    const listo = await canal.tras([0x55, 0x50, 0x44, 0x31], 0, 3000);  // 'UPD1'
+    if (!listo) throw new Error('El instalador no arrancó.');
+  }
+
+  async function intentarVelocidad(canalLento, divisor, baud) {
+    canalLento.vaciar();
+    await canalLento.escribir([0x53, ...u16(divisor)]);  // 'S' + divisor (2 bytes)
+    const r = await canalLento.leer(1, 3000);
+    if (!r || r[0] !== 0x53) throw new Error('El instalador no contestó al pedido de cambiar de velocidad.');
+    await espera(20);
+    const rapido = await canalLento.reabrir(baud);
+    await espera(50);
+    rapido.vaciar();
+    await rapido.escribir([0x48]);  // 'H'
+    const vista = await rapido.tras([0x55, 0x50, 0x44, 0x31], 0, 300);  // 'UPD1'
+    if (vista) {
+      await rapido.escribir([0x59]);  // 'Y'
+      const y = await rapido.tras([0x59], 0, 300);
+      if (y) return { canal: rapido, acelerado: true };
+    }
+    await espera(2000);  // la radio vuelve sola a 115200 si no le llegó la confirmación
+    const vuelto = await rapido.reabrir(LENTO);
+    vuelto.vaciar();
+    await vuelto.escribir([0x48]);
+    const confirmado = await vuelto.tras([0x55, 0x50, 0x44, 0x31], 0, 2000);
+    if (!confirmado) throw new Error('Se perdió la conexión al cambiar de velocidad. Apagá y volvé a prender la radio, y probá de nuevo.');
+    return { canal: vuelto, acelerado: false };
+  }
+  async function acelerarVelocidad(canal, avisar) {
+    for (const divisor of FAST_DIVISORS) {
+      const baud = Math.floor(UART_CLOCK / divisor);
+      avisar('Probando ' + baud + ' baudios…');
+      const r = await intentarVelocidad(canal, divisor, baud);
+      canal = r.canal;
+      if (r.acelerado) return canal;
+    }
+    return canal;  // se queda en 115200: más lento, pero anda
+  }
+
+  async function crcSector(canal, direccion) {
+    for (let intento = 0; intento < 4; intento++) {
+      canal.vaciar();
+      await canal.escribir([0x43, ...u32(direccion)]);  // 'C'
+      const r = await canal.leer(5, 1000);
+      if (r && r[0] === 0x43) return leerU32(r, 1);
+      await espera(50);
+    }
+    throw new Error('No contestó al comprobar el sector 0x' + direccion.toString(16) + '.');
+  }
+  async function escribirSector(canal, direccion, datos) {
+    const quiero = crc32(datos);
+    let ultimoError = null;
+    for (let intento = 0; intento < 4; intento++) {
+      canal.vaciar();
+      await canal.escribir([0x57, ...u32(direccion), ...datos, ...u32(quiero)]);  // 'W'
+      const r = await canal.leer(1, 10000);
+      if (r && r[0] === 0x4B) return;  // 'K'
+      if (r && r[0] === 0x45) {  // 'E'
+        const e = await canal.leer(1, 1000);
+        ultimoError = e ? e[0] : 5;
+        if (ultimoError !== 1 && ultimoError !== 5) throw new Error('Sector 0x' + direccion.toString(16) + ': ' + (ERRORES[ultimoError] || ultimoError) + '.');
+        continue;
+      }
+      await espera(50);
+      if (await crcSector(canal, direccion) === quiero) return;  // la respuesta se perdió, pero sí se grabó
+    }
+    throw new Error('Sector 0x' + direccion.toString(16) + ': ' + (ultimoError !== null ? (ERRORES[ultimoError] || ultimoError) : 'no contestó') + '.');
+  }
+  async function progreso(canal, hecho, total) {
+    await canal.escribir([0x50, ...u16(hecho), ...u16(total)]);  // 'P'
+    const r = await canal.leer(1, 500);
+    if (!r) canal.vaciar();
+  }
+  async function reiniciar(canal) {
+    await canal.escribir([0x42]);  // 'B'
+    await canal.leer(1, 5000);
+    let lento = await canal.reabrir(LENTO);
+    const pares = [[0x14010000, 0x5ADA7200], [0x14010010, 0], [0x14010008, 0xC0000000], [0x14010000, 0]];
+    const limite = Date.now() + 15000;
+    while (Date.now() < limite) {
+      let ok = true;
+      for (const [direccion, valor] of pares) {
+        const linea = new TextEncoder().encode('mem set 0x' + direccion.toString(16) + ' 4 0x' + valor.toString(16));
+        await espera(50);
+        lento.vaciar();
+        await lento.escribir([0x44, 0x74, ...u16(linea.length), ...linea]);  // 'Dt'
+        let vista = await lento.tras([0x44, 0x74], 0, 300);
+        if (!vista) {
+          await lento.escribir([0x44, 0x56, ...u32(direccion), 4, ...u32(valor)]);  // 'DV'
+          vista = await lento.tras([0x44, 0x56], 0, 300);
+          if (!vista) { ok = false; break; }
+        }
+      }
+      if (ok) return;
+    }
+    throw new Error('La radio no volvió después de reiniciar: puede que el watchdog la siga reiniciando sola. Apagala y prendela a mano.');
+  }
+
+  // ---- todo junto: imagenCompleta es el opendmr.bin (Uint8Array), tal cual lo compila `make` ----
+  async function actualizar(canal, imagenCompleta, opciones = {}) {
+    const avisar = opciones.avisar || (() => {});
+    const avanzar = opciones.avanzar || (() => {});
+    let imagen = imagenCompleta;
+    if (imagen.length >= 9 && String.fromCharCode(...imagen.subarray(0, 9)) === 'BFUV32-V2') imagen = imagen.subarray(0x100);
+    if (contiene(imagen, new TextEncoder().encode('DM32-SERIAL-UPDATE-LOADER-1')) < 0) throw new Error('Este archivo no tiene el cargador por cable: con este firmware no se puede instalar así.');
+    let relleno = imagen;
+    if (relleno.length % SECTOR) { const r = new Uint8Array(Math.ceil(relleno.length / SECTOR) * SECTOR).fill(0xFF); r.set(relleno); relleno = r; }
+    if (FLASH_BASE + relleno.length > FLASH_END) throw new Error('El firmware es demasiado grande para la memoria del handy.');
+    const sectores = [];
+    for (let i = 0; i < relleno.length; i += SECTOR) sectores.push([FLASH_BASE + i, relleno.subarray(i, i + SECTOR)]);
+
+    avisar('Conectando con el firmware…');
+    await arrancar(canal);
+    avisar('Acelerando la conexión…');
+    canal = await acelerarVelocidad(canal, avisar);
+    avisar('Escribiendo (no apagues la radio ni saques el cable)…');
+    let escritos = 0;
+    for (let i = 0; i < sectores.length; i++) {
+      const [direccion, datos] = sectores[i];
+      if (await crcSector(canal, direccion) !== crc32(datos)) { await escribirSector(canal, direccion, datos); escritos++; }
+      await progreso(canal, i + 1, sectores.length);
+      avanzar((i + 1) / sectores.length);
+    }
+    avisar('Comprobando que quedó todo bien…');
+    const buscarDistintos = async () => {
+      const malos = [];
+      for (const [direccion, datos] of sectores) if (await crcSector(canal, direccion) !== crc32(datos)) malos.push(direccion);
+      return malos;
+    };
+    let malos = await buscarDistintos();
+    for (let ronda = 0; ronda < 2 && malos.length; ronda++) {
+      for (const direccion of malos) await escribirSector(canal, direccion, sectores.find((s) => s[0] === direccion)[1]);
+      malos = await buscarDistintos();
+    }
+    if (malos.length) throw new Error('Quedaron ' + malos.length + ' sectores distintos después de reintentar: no reinicio la radio. Volvé a intentar: lo que ya está bien no se vuelve a escribir.');
+    avisar('Reiniciando la radio…');
+    await reiniciar(canal);
+    return { sectoresEscritos: escritos, sectoresTotales: sectores.length };
+  }
+
+  const Firmware = { abrirPuerto, actualizar, updaterBytes, crc32 };
+  if (typeof module !== 'undefined') module.exports = Firmware; else raiz.Firmware = Firmware;
+})(this);

@@ -1,5 +1,30 @@
 # Cambios
 
+## 0.23.0 (20/12/2026)
+
+- **Bug real encontrado y arreglado**: a un colega le compiló con los tres juegos aunque no había tildado «Juegos». Pasaba en dos lugares: en el `Makefile` del firmware (al pasar `SNAKE=1`/`PACMAN=1`/`TETRIS=1` por la terminal, el intento del Makefile de apagarlos si «Juegos» está en 0 no tenía efecto: en `make`, lo que se pasa por la terminal manda sobre una asignación común dentro del archivo — necesitaba `override`) y en esta app (el comando generado mandaba esos tres tildados de fábrica aunque «Juegos» estuviera destildado). Los dos quedaron arreglados.
+- **Firmware a medida**: los tildes de los módulos pasaron a ser interruptores de encendido/apagado, más claros. Snake, Pac-Man y Tetris se ven apagados (grises) mientras «Juegos» esté apagado; al prenderlo, si no tenías ninguno elegido, se prende Snake por defecto, y ya no se puede dejar los tres apagados con «Juegos» prendido (hay que elegir al menos uno, o apagar «Juegos»).
+- Arreglé el texto cortado de los recuadros «Si ya tenés el compilador» / «Si no lo tenés»: se achicaban en vez de mostrar todo el comando.
+- Rearmé «Firmware a medida» en tres columnas (en vez de una sola angosta), para aprovechar el ancho de la pantalla: entra todo (los 10 módulos, los 4 juegos y los dos recuadros de comando) sin hacer scroll a 1366×768. Verificado con una captura real del navegador a ese tamaño.
+
+## 0.22.0 (19/12/2026)
+
+- **Firmware a medida**: sumé Pac-Man y Tetris a la sección de Juegos (junto a Snake, de la versión anterior). Los tres son de cero, no de ningún fork de terceros. Si tildás los tres juntos, no se puede combinar con ningún `DEBUG=` del firmware (son para desarrollo): si hace falta, sacá algún juego.
+
+## 0.21.0 (19/12/2026)
+
+- **Firmware a medida**: sumé GPS y Satélites a la lista de módulos que se pueden sacar o dejar (la versión anterior decía que quedaban fijos; ya no). Ahora los 10 módulos que no son DMR/FM/APRS se eligen desde esta pantalla.
+- Nueva sección de **Juegos** (experimental, apagada de fábrica): tildando «Juegos» aparece el menú en el handy, y por ahora un juego para elegir, **Snake**. Pac-Man, Tetris y Doom van a sumarse acá mismo, cada uno con su propio tilde.
+
+## 0.20.0 (19/12/2026)
+
+- **Firmware a medida**: sumé P25 (fase 1), NXDN y YSF a la lista de módulos que se pueden sacar o dejar (antes eran siempre fijos). Quedan fijos: DMR, FM, APRS, GPS y Satélites.
+
+## 0.19.0 (19/12/2026)
+
+- Nueva sección **Instalar firmware**: verificá si el handy es compatible (lee las memorias por el cargador interno, sin escribir nada) y, si lo es, grabá un `opendmr.bin` directo desde MiHandy, sin pasar por la terminal. Si algún sector queda mal después de reintentar, no reinicia la radio.
+- Nueva sección **Firmware a medida**: elegí qué módulos lleva el firmware que vas a compilar vos (M17, D-STAR, ACARS/VDL2/POCSAG, Tier III, Mapas) y te arma el comando `make` para copiar. Si todavía no tenés el compilador instalado, también te arma el comando con el script nuevo del repo del firmware (`tools/toolchain/instalar.sh`/`.ps1`) que lo instala solo.
+
 ## 0.18.0 (19/12/2026)
 
 - Nueva sección **Atajos de teclado**: qué tecla (sola o con SK1/SK2, mantenida o no) hace cada acción, igual que Opciones → Teclado en el handy, pero sin tener que tocarlo desde la radio. Si una tecla ya la usaba otra acción de la misma pantalla, se la saca sola (como hace el firmware). Incluye el atajo nuevo «Canal nuevo directo».

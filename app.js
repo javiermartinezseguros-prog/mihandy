@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.18.0';
+  const VERSION = '0.23.0';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {
@@ -19,6 +19,8 @@
     mapas: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
     ids: 'M3 5h18v14H3zM7 15c0-3 6-3 6 0M10 10h.01M15 9h3M15 13h3',
     idiomas: 'M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18',
+    firmware: 'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
+    modulos: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', copiar: 'M9 9h11v11H9zM5 15H4V4h11v1',
     abrir: 'M3 6h6l2 2h10v11H3z', guardar: 'M5 4h11l3 3v13H5zM8 4v5h7M8 20v-6h8v6', ayuda: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9 9a3 3 0 115 2c-2 1-2 2-2 3M12 17h.1',
     mas: 'M12 5v14M5 12h14', duplicar: 'M9 9h11v11H9zM5 15H4V4h11v1', quitar: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14',
     subir: 'M12 19V5M6 11l6-6 6 6', bajar: 'M12 5v14M6 13l6 6 6-6',
@@ -30,7 +32,7 @@
     ['Programación', [['canales', 'Canales'], ['zonas', 'Zonas'], ['contactos', 'Contactos'], ['listas', 'Listas TG'], ['vfo', 'VFO'], ['escaneo', 'Escaneo']]],
     ['Comunicación', [['aprs', 'APRS'], ['mensajes', 'Mensajes'], ['satelites', 'Satélites'], ['ids', 'IDs DMR']]],
     ['Mapas', [['mapas', 'Mapas']]],
-    ['Radio', [['general', 'General'], ['ajustes', 'Ajustes de radio'], ['atajos', 'Atajos de teclado'], ['temas', 'Temas'], ['idiomas', 'Idiomas'], ['depuracion', 'Depuración']]],
+    ['Radio', [['general', 'General'], ['ajustes', 'Ajustes de radio'], ['atajos', 'Atajos de teclado'], ['temas', 'Temas'], ['idiomas', 'Idiomas'], ['modulos', 'Firmware a medida'], ['firmware', 'Instalar firmware'], ['depuracion', 'Depuración']]],
   ];
   const SECCIONES = MENU.flatMap(([, l]) => l);
 
@@ -353,6 +355,124 @@
     dialogo('✔ IDs grabados', `<p>${listaIds.length} personas, comprobadas leyéndolas de nuevo.</p>${otra ? '<p><b>Atención:</b> el handy tiene además la lista mundial, que tiene prioridad. Para usar esta, apretá «Quitar la mundial del handy».</p>' : ''}`, [['Aceptar', 'v']]);
   }
 
+  // ---- firmware a medida: arma el comando `make` para compilar con los módulos elegidos ----
+  // De fábrica (src/Makefile): M17 y D-STAR afuera; el resto, adentro.
+  let modulos = { M17: false, DSTAR: false, DATOS: true, TIER3: true, MAPAS: true, P25: true, NXDN: true, YSF: true, GPS: true, SATELITES: true, JUEGOS: false, SNAKE: true, PACMAN: true, TETRIS: true };
+  const JUEGOS_LISTA = ['SNAKE', 'PACMAN', 'TETRIS'];
+  // Los juegos solo cuentan si «Juegos» está prendido: así el comando nunca manda SNAKE/PACMAN/TETRIS=1 «sueltos».
+  const banderasMake = () => Object.entries(modulos).map(([k, v]) => `${k}=${(JUEGOS_LISTA.includes(k) ? modulos.JUEGOS && v : v) ? 1 : 0}`).join(' ');
+  const comandoMake = () => 'make clean && make ' + banderasMake();
+  const comandoInstalador = (script) => `${script} ${banderasMake()}`;
+  function verModulos() {
+    const chk = (clave, etiqueta, desc, deshabilitado) => `<label class="fila" style="${deshabilitado ? 'opacity:.55' : ''}"><span><b>${etiqueta}</b><br><small style="color:var(--sub)">${desc}</small></span><span class="sw"><input type="checkbox" data-mod="${clave}" ${modulos[clave] ? 'checked' : ''} ${deshabilitado ? 'disabled' : ''}><span></span></span></label>`;
+    return titulo('Firmware a medida', 'Elegí qué módulos lleva, para ahorrar memoria del handy', '') + `<div class="f modulos">
+      <div class="card">
+        <p><small style="color:var(--sub)">Siempre incluidos: DMR, FM y APRS.</small></p>
+        ${chk('M17', 'M17', 'Voz y SMS por M17')}
+        ${chk('DSTAR', 'D-STAR', 'Voz por D-STAR')}
+        ${chk('P25', 'P25 (fase 1)', 'Voz P25 convencional, solo escucha')}
+        ${chk('NXDN', 'NXDN', 'Voz NXDN')}
+        ${chk('YSF', 'YSF (Fusion)', 'Voz System Fusion')}
+      </div>
+      <div class="card">
+        <p><small style="color:var(--sub)">Datos y extras</small></p>
+        ${chk('DATOS', 'ACARS / VDL2 / POCSAG', 'Recibir datos de avión y paginación')}
+        ${chk('TIER3', 'DMR Tier III', 'Zonas «T3 …», solo escucha')}
+        ${chk('MAPAS', 'Mapas', 'Ver el mapa en la pantalla de la radio')}
+        ${chk('GPS', 'GPS', 'Receptor GPS (ubicación propia)')}
+        ${chk('SATELITES', 'Satélites', 'Pasadas de satélites de radioaficionados')}
+      </div>
+      <div class="card" style="flex-basis:280px">
+        <p><small style="color:var(--sub)">Juegos (nuevo, experimental: apagado si no se tilda)</small></p>
+        ${chk('JUEGOS', 'Juegos', 'Menú «Juegos» en el handy')}
+        ${chk('SNAKE', 'Snake', modulos.JUEGOS ? 'Entra en el menú «Juegos»' : 'Apagado: prendé «Juegos» primero', !modulos.JUEGOS)}
+        ${chk('PACMAN', 'Pac-Man', modulos.JUEGOS ? 'Entra en el menú «Juegos»' : 'Apagado: prendé «Juegos» primero', !modulos.JUEGOS)}
+        ${chk('TETRIS', 'Tetris', modulos.JUEGOS ? 'Entra en el menú «Juegos»' : 'Apagado: prendé «Juegos» primero', !modulos.JUEGOS)}
+        <small style="color:var(--sub)">Con «Juegos» prendido, elegí al menos uno. Los tres juntos no van con <code>DEBUG=</code>.</small>
+      </div>
+      <div class="card cajaComando" style="flex-basis:420px;padding:9px;background:var(--campo)">
+        <p><b>Si ya tenés el compilador</b></p>
+        <code id="comandoMake" style="user-select:all">${esc(comandoMake())}</code>
+        <div style="margin-top:6px">${boton('modulosCopiar', 'Copiar comando', 'copiar', 'v')}</div>
+      </div>
+      <div class="card cajaComando" style="flex-basis:420px;padding:9px;background:var(--campo)">
+        <p><b>Si no lo tenés</b> (lo instala solo, ~300&nbsp;MB)</p>
+        <p><small style="color:var(--sub)">Linux o WSL:</small><br><code style="user-select:all">${esc(comandoInstalador('tools/toolchain/instalar.sh'))}</code></p>
+        <p><small style="color:var(--sub)">Windows (PowerShell):</small><br><code style="user-select:all">${esc(comandoInstalador('.\\tools\\toolchain\\instalar.ps1'))}</code></p>
+        <div style="margin-top:6px">${boton('modulosCopiarInstalador', 'Copiar para Linux/WSL', 'copiar', '')}</div>
+      </div>
+      <p style="flex-basis:100%;margin:0"><small style="color:var(--sub)">Pegalo en la terminal, adentro de <code>fuente-v2</code>. Para instalarlo en el handy, usá <b>Instalar firmware</b>.</small></p>
+      </div>`;
+  }
+
+  // ---- instalar firmware: solo verifica si el handy es compatible, por ahora (no escribe nada) ----
+  let firmwareArchivo = null, firmwareResultado = null;
+  async function conBootloader(hacer) {
+    if (!navigator.serial) return dialogo('Hace falta Chrome o Edge', '<p>Este navegador no puede usar el cable. Abrí MiHandy con Google Chrome o Microsoft Edge.</p>', [['Aceptar', 'v']]);
+    let canal = null;
+    try {
+      canal = await Bootloader.abrirPuerto();
+      dialogo('Verificando compatibilidad', '<p id="estadoBoot">Preparando…</p><progress id="avanceBoot" max="1" value="0" style="width:100%"></progress>', []);
+      await hacer(canal);
+    } catch (e) {
+      cerrarCapa();
+      if (e.name !== 'NotFoundError') dialogo('No se pudo completar', `<p>${esc(e.message)}</p>`, [['Cerrar', 'r']]);
+    } finally {
+      if (canal) await canal.cerrar().catch(() => {});
+    }
+  }
+  async function verificarCompatibilidad(canal) {
+    const r = await Bootloader.verificar(canal, {
+      avisar: (t) => { const p = $('#estadoBoot'); if (p) p.textContent = t; },
+      avanzar: (f) => { const p = $('#avanceBoot'); if (p) p.value = f; },
+    });
+    firmwareResultado = r;
+    cerrarCapa(); pintar();
+    const motivo = r.compatible ? (r.firmwareActual ? `<p>Firmware que tiene ahora: <b>${esc(r.firmwareActual)}</b>.</p>` : `<p>${esc(r.motivo)}</p>`) : `<p>${esc(r.motivo)}</p>`;
+    dialogo(r.compatible ? '✔ Es compatible' : '✘ No es compatible', motivo, [['Aceptar', 'v']]);
+  }
+  async function instalarFirmware(canal) {
+    const r = await Firmware.actualizar(canal, firmwareArchivo.bytes, {
+      avisar: (t) => { const p = $('#estadoFw'); if (p) p.textContent = t; },
+      avanzar: (f) => { const p = $('#avanceFw'); if (p) p.value = f; },
+    });
+    cerrarCapa();
+    dialogo('✔ Firmware instalado', `<p>${r.sectoresEscritos} de ${r.sectoresTotales} sectores grabados (el resto ya estaba igual). La radio se reinició sola.</p>`, [['Aceptar', 'v']]);
+  }
+  async function conActualizador(hacer) {
+    if (!navigator.serial) return dialogo('Hace falta Chrome o Edge', '<p>Este navegador no puede usar el cable. Abrí MiHandy con Google Chrome o Microsoft Edge.</p>', [['Aceptar', 'v']]);
+    let canal = null;
+    try {
+      canal = await Firmware.abrirPuerto();
+      dialogo('Instalando firmware', '<p id="estadoFw">Preparando…</p><progress id="avanceFw" max="1" value="0" style="width:100%"></progress><p><b>No apagues la radio ni saques el cable.</b></p>', []);
+      await hacer(canal);
+    } catch (e) {
+      cerrarCapa();
+      if (e.name !== 'NotFoundError') dialogo('No se pudo completar', `<p>${esc(e.message)}</p>`, [['Cerrar', 'r']]);
+    } finally {
+      if (canal) await canal.cerrar().catch(() => {});
+    }
+  }
+  function verFirmware() {
+    const a = firmwareArchivo;
+    const sirve = a && firmwareResultado && firmwareResultado.compatible ? Bootloader.firmwareSirve(a.bytes, (firmwareResultado.idPrograma[2] === 0x15 ? 2 : 1) << 20) : null;
+    const puedeEscribir = !!(a && firmwareResultado && firmwareResultado.compatible && !sirve);
+    const estadoArchivo = !a ? '<p>Todavía no elegiste el archivo.</p>'
+      : `<p><b>${esc(a.nombre)}</b> (${a.bytes.length.toLocaleString('es-AR')} bytes)${sirve ? ` — <span class="mal">${esc(sirve)}</span>` : firmwareResultado && firmwareResultado.compatible ? ' — <span class="bien">sirve para este handy</span>' : ''}</p>`;
+    const estadoCompat = !firmwareResultado ? '<p>Todavía no verificaste la compatibilidad.</p>'
+      : firmwareResultado.compatible
+        ? `<p class="bien">✔ Compatible.${firmwareResultado.firmwareActual ? ` Tiene: <b>${esc(firmwareResultado.firmwareActual)}</b>.` : ' No le encuentro marca de DM-32 conocida.'}</p>`
+        : `<p class="mal">✘ No compatible: ${esc(firmwareResultado.motivo)}</p>`;
+    return titulo('Instalar firmware', 'Por el cable, directo con el handy (no hace falta el codeplug)', '') + `<div class="f"><div class="card" style="width:520px;padding:14px;display:flex;flex-direction:column;gap:12px;align-items:flex-start">
+      <div>1. ${boton('firmwareElegir', 'Elegir el archivo (opendmr.bin)', 'abrir')}</div>${estadoArchivo}
+      <div>2. ${boton('firmwareVerificar', 'Verificar compatibilidad', 'leer')}</div>${estadoCompat}
+      <small>Esto apaga y prende la radio: no toca el codeplug ni las zonas/canales guardados en ella.</small>
+      <hr style="width:100%">
+      <div>3. ${boton('firmwareEscribir', 'Escribir en la radio', 'escribir', 'v', puedeEscribir ? '' : 'disabled')}</div>
+      <small>Verificá primero la compatibilidad (paso 2) con este mismo archivo elegido. No apagues la radio ni saques el cable mientras graba: puede tardar varios minutos.</small>
+      </div></div>`;
+  }
+
   let idiomas = null;
   async function instalarIdioma(canal, doc) {
     await Radio.ponerIdioma(canal, IDIOMAS.armar(doc), doc.code, (f) => { const p = $('#avance'); if (p) p.value = f; });
@@ -546,7 +666,7 @@
     else { const c = conjunto(); confirmar(`¿Quitar la ${c.palabra}?`, c.todos.find((z) => z.i === id).nombre, () => c.quitar(cp, id)); }
   }
   function menuFila(x, y) {
-    if (['vfo', 'general', 'ajustes', 'atajos', 'escaneo', 'depuracion', 'mensajes', 'satelites', 'temas', 'mapas', 'ids', 'idiomas'].includes(sec)) return;
+    if (['vfo', 'general', 'ajustes', 'atajos', 'escaneo', 'depuracion', 'mensajes', 'satelites', 'temas', 'mapas', 'ids', 'idiomas', 'firmware', 'modulos'].includes(sec)) return;
     if (sec === 'aprs') return sel === null ? undefined : menu(x, y, [['duplicar', 'Duplicar', duplicar]]);
     const items = [['mas', 'Añadir', nuevo]];
     if (sec === 'canales' && sel !== null) items.push(['duplicar', 'Duplicar', duplicar]);
@@ -576,6 +696,8 @@
     else if (sec === 'mapas') { $('main').innerHTML = verMapas(); armarMapas(); }
     else if (sec === 'ids') $('main').innerHTML = verIds();
     else if (sec === 'idiomas') $('main').innerHTML = verIdiomas();
+    else if (sec === 'modulos') $('main').innerHTML = verModulos();
+    else if (sec === 'firmware') $('main').innerHTML = verFirmware();
     else { const c = conjunto(); $('main').innerHTML = verConjunto(sec === 'zonas' ? 'Zonas' : 'Listas TG', c.todos, c.disp(), c.clave, c.max); }
     $('footer').innerHTML = `<span>${cp ? esc(archivo) + (sucio ? ' · hay cambios sin guardar' : ' · sin cambios') : 'Sin archivo abierto'}</span><span id="aviso" role="alert"></span><span class="sp"></span><span>Versión ${VERSION} de prueba</span>`;
     document.querySelectorAll('main .card').forEach((c, i) => { c.scrollTop = desplazado[i] || 0; });
@@ -600,6 +722,11 @@
     else if (a === 'idiomaOtro') $('#archivoIdioma').click();
     else if (a === 'idiomaVer') conRadio('Leyendo idiomas…', async (c) => { idiomas = await Radio.leerIdiomas(c); cerrarCapa(); pintar(); });
     else if (a === 'idiomaQuitar') conRadio('Quitando…', async (c) => { await Radio.quitarIdioma(c, Number(k)); idiomas = await Radio.leerIdiomas(c); cerrarCapa(); pintar(); });
+    else if (a === 'modulosCopiar') navigator.clipboard.writeText(comandoMake()).catch(() => dialogo('Copialo a mano', `<p><code>${esc(comandoMake())}</code></p>`, [['Cerrar', 'r']]));
+    else if (a === 'modulosCopiarInstalador') { const c = comandoInstalador('tools/toolchain/instalar.sh'); navigator.clipboard.writeText(c).catch(() => dialogo('Copialo a mano', `<p><code>${esc(c)}</code></p>`, [['Cerrar', 'r']])); }
+    else if (a === 'firmwareElegir') $('#archivoFirmware').click();
+    else if (a === 'firmwareVerificar') conBootloader(verificarCompatibilidad);
+    else if (a === 'firmwareEscribir') dialogo('¿Instalar este firmware?', `<p><b>${esc(firmwareArchivo.nombre)}</b> en el handy. Puede tardar varios minutos.</p><p>No apagues la radio ni saques el cable mientras tanto.</p>`, [['Cancelar', 'r'], ['Instalar', 'v', () => conActualizador(instalarFirmware)]]);
     else if (a === 'idsBajar') window.open('https://radioid.net/static/user.csv', '_blank', 'noopener');
     else if (a === 'idsElegir') $('#listaIds').click();
     else if (a === 'idsGrabar') conRadio('Grabando IDs…', grabarIds);
@@ -657,6 +784,18 @@
       return;
     }
     if (e.id === 'foto') { if (e.files[0]) elegirImagen(e.files[0]); e.value = ''; return; }
+    if (e.dataset.mod) {
+      const clave = e.dataset.mod, val = e.checked;
+      if (clave === 'JUEGOS' && val && !JUEGOS_LISTA.some((j) => modulos[j])) modulos.SNAKE = true; // por defecto, al menos uno
+      if (JUEGOS_LISTA.includes(clave) && !val && modulos.JUEGOS && !JUEGOS_LISTA.some((j) => j !== clave && modulos[j])) {
+        avisar('Dejá al menos un juego tildado, o apagá «Juegos».'); pintar(); return;
+      }
+      avisar(''); modulos[clave] = val; pintar(); return;
+    }
+    if (e.id === 'archivoFirmware') {
+      if (e.files[0]) e.files[0].arrayBuffer().then((buf) => { firmwareArchivo = { nombre: e.files[0].name, bytes: new Uint8Array(buf) }; firmwareResultado = null; pintar(); });
+      e.value = ''; return;
+    }
     if (e.id === 'rellenar') { rellenar = e.checked; return; }
     const k = e.dataset.k;
     if (!k) return;
