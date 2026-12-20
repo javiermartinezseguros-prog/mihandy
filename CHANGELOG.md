@@ -6,6 +6,7 @@
 - **Firmware a medida**: los tildes de los módulos pasaron a ser interruptores de encendido/apagado, más claros. Snake, Pac-Man y Tetris se ven apagados (grises) mientras «Juegos» esté apagado; al prenderlo, si no tenías ninguno elegido, se prende Snake por defecto, y ya no se puede dejar los tres apagados con «Juegos» prendido (hay que elegir al menos uno, o apagar «Juegos»).
 - Arreglé el texto cortado de los recuadros «Si ya tenés el compilador» / «Si no lo tenés»: se achicaban en vez de mostrar todo el comando.
 - Rearmé «Firmware a medida» en tres columnas (en vez de una sola angosta), para aprovechar el ancho de la pantalla: entra todo (los 10 módulos, los 4 juegos y los dos recuadros de comando) sin hacer scroll a 1366×768. Verificado con una captura real del navegador a ese tamaño.
+- Instalación más simple: en vez de bajar el repo entero, ahora hay un `.zip` listo para usar en cada versión de GitHub Releases, con un lanzador para Windows («Abrir MiHandy.cmd») y uno para Linux («abrir-mihandy.sh»), para no tener que buscar `index.html` entre todos los archivos.
 
 ## 0.22.0 (19/12/2026)
 
