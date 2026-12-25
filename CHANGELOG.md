@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.24.5 (25/12/2026)
+
+- **Causa real encontrada** (no era timing): la propia radio protege ciertos bloques contra el cable — el PIN de bloqueo, el Gateway/modo de APRS y otras opciones, la calibración de frecuencia, y las rutas de APRS por canal. Cuando el CPS graba un sector que los toca, la radio los vuelve a dejar como estaban, sin avisar. Por eso «la verificación no coincide» se repetía siempre con el Gateway de APRS: no hay forma de cambiarlo por el cable, nunca la hubo. Ahora, antes de grabar, esto se saca de lo que se manda, y al terminar se avisa qué quedó afuera y que hace falta cambiarlo desde el menú de la radio. El resto de los cambios sí se graba.
+
 ## 0.24.4 (25/12/2026)
 
 - La pausa y el reintento de 0.24.3 no alcanzaron: a un colega le seguía fallando «la verificación no coincide» con un cambio grande (fusionar 26 canales + gateway APRS). El mensaje ahora dice en qué dirección del archivo falló y qué se esperaba contra qué se leyó, para encontrar la causa real en vez de seguir probando a ciegas.

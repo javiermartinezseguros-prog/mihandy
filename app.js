@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.24.4';
+  const VERSION = '0.24.5';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {
@@ -155,9 +155,11 @@
         canal = await Radio.abrirPuerto();
         dialogo('Escribiendo en la radio…', '<p>No la apagues ni saques el cable.</p><progress id="avance" max="1" value="0" style="width:100%"></progress>', []);
         const h = new Date().toLocaleString('sv').slice(0, 16).replace(/[: ]/g, '-');  // hora local
-        const n = await Radio.escribir(canal, base, nuevo, (b) => bajar(b, `antes-de-escribir-${h}.opendmr`), (f) => { const p = $('#avance'); if (p) p.value = f; });
-        base = nuevo; sucio = false; cerrarCapa(); pintar();
-        dialogo('✔ Listo', `<p>Se escribieron ${n} bytes y se comprobaron leyéndolos de nuevo. La radio se está reiniciando.</p><p>La copia anterior quedó en Descargas.</p>`, [['Aceptar', 'v']]);
+        const { escritos, omitidos, real } = await Radio.escribir(canal, base, nuevo, (b) => bajar(b, `antes-de-escribir-${h}.opendmr`), (f) => { const p = $('#avance'); if (p) p.value = f; });
+        base = real; sucio = false; cerrarCapa(); pintar();
+        const aviso = omitidos.length ? `<p><b>Esto no se pudo cambiar por el cable</b> (la radio lo protege; cambialo desde su propio menú): ${omitidos.map(esc).join('; ')}.</p>` : '';
+        if (!escritos) dialogo('No se grabó nada', `<p>Todo lo que habías cambiado es de lo que la radio protege contra el cable.</p>${aviso}`, [['Aceptar', 'v']]);
+        else dialogo('✔ Listo', `<p>Se escribieron ${escritos} bytes y se comprobaron leyéndolos de nuevo. La radio se está reiniciando.</p><p>La copia anterior quedó en Descargas.</p>${aviso}`, [['Aceptar', 'v']]);
       } catch (e) {
         if (e.name === 'NotFoundError') return cerrarCapa();
         cerrarCapa();

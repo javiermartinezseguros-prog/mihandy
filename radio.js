@@ -4,6 +4,16 @@
   'use strict';
   const REGIONES = [[0x0000, 0xB000], [0x20000, 0x30000], [0x30000, 0x39000], [0x9B000, 0xAF000]];
   const BLOQUE = 1024, TAM = 0xAF000, CAB = 'OPENDMR-CPS 1\n';
+  // La propia radio protege estos bloques (cable_link.c handle_write(), CPS_WRITE_SECTOR): al grabar un sector que
+  // los toca, los vuelve a poner como estaban en el flash antes de escribir, bytes que el CPS haya mandado o no.
+  // Nunca se pueden cambiar por el cable: solo desde el menú de la radio. Evita intentarlo (y el backup/reintento
+  // en vano): se sacan de lo que se manda a grabar, y se avisa qué quedó afuera.
+  const PROTEGIDO = [
+    [0x6100, 0x6118, 'el PIN de bloqueo'],
+    [0x6140, 0x6150, 'Gateway de APRS, modo de envío, tema y otras opciones (Opciones de la radio)'],
+    [0x6150, 0x6160, 'la calibración de frecuencia de esta radio'],
+    [0x6160, 0x7000, 'las rutas de APRS por canal y el menú de satélites'],
+  ];
   const TOTAL = REGIONES.reduce((s, [a, b]) => s + b - a, 0);
   const pedido = (dir, largo) => Uint8Array.of(0x52, 1, (dir >>> 24) & 255, (dir >>> 16) & 255, (dir >>> 8) & 255, dir & 255, (largo >> 8) & 255, largo & 255);
   const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,11 +51,18 @@
     await canal.leer(1);
   }
 
-  // original: el archivo tal como se leyó; nuevo: el editado. Devuelve cuántos bytes cambió en la radio.
+  // original: el archivo tal como se leyó; nuevo: el editado. Devuelve { escritos, omitidos }: omitidos, los
+  // nombres (sin repetir) de lo que no se pudo mandar porque la radio lo protege (ver PROTEGIDO).
   async function escribir(canal, original, nuevo, respaldo, avance = () => {}) {
-    const C = CAB.length, cambios = [];
-    for (let d = 0; d < TAM; d++) if (original[C + d] !== nuevo[C + d]) cambios.push(d);
-    if (!cambios.length) return 0;
+    const C = CAB.length, todos = [], omitidos = new Set();
+    for (let d = 0; d < TAM; d++) if (original[C + d] !== nuevo[C + d]) todos.push(d);
+    const proteccion = (d) => PROTEGIDO.find(([a, b]) => d >= a && d < b);
+    const cambios = todos.filter((d) => {
+      const p = proteccion(d);
+      if (p) omitidos.add(p[2]);
+      return !p;
+    });
+    if (!cambios.length) return { escritos: 0, omitidos: [...omitidos], real: original };
     if (!cambios.every((d) => REGIONES.some(([a, b]) => d >= a && d < b))) throw new Error('Hay cambios fuera de la zona que se puede escribir.');
     await guardarAjustes(canal);  // que la radio guarde sus ajustes antes de leerla
     const actual = await leer(canal, (f) => avance(f * 0.7));
@@ -84,7 +101,9 @@
     avance(1);
     await canal.escribir(Uint8Array.of(0x43, 6, 1));  // reinicia para tomar los cambios
     await canal.leer(1).catch(() => {});
-    return cambios.length;
+    const real = original.slice();  // lo que de verdad quedó en la radio: nuevo, menos lo protegido (sigue como original)
+    for (const d of cambios) real[C + d] = nuevo[C + d];
+    return { escritos: cambios.length, omitidos: [...omitidos], real };
   }
 
   // Registros de fallas del firmware (debug_log.h): 80 sectores; cada uno "ODLG", número, tipo. Solo pedidos 'R', área 11
