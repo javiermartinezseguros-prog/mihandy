@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.24.3';
+  const VERSION = '0.24.4';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {

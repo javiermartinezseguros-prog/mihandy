@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.24.4 (25/12/2026)
+
+- La pausa y el reintento de 0.24.3 no alcanzaron: a un colega le seguía fallando «la verificación no coincide» con un cambio grande (fusionar 26 canales + gateway APRS). El mensaje ahora dice en qué dirección del archivo falló y qué se esperaba contra qué se leyó, para encontrar la causa real en vez de seguir probando a ciegas.
+
 ## 0.24.3 (25/12/2026)
 
 - **Dos arreglos reales encontrados, probando un cambio grande (fusionar 26 canales en una zona + corregir el gateway de APRS) por primera vez**: 1) la radio guarda algunos ajustes en el flash solo cuando se lo piden; la lectura que se hace antes de escribir no se lo pedía, y a veces eso hacía creer que «la radio cambió desde que la leíste» sin ser cierto. 2) grabar un sector del flash le lleva un rato más de lo que tarda en contestar «listo»; si la verificación posterior llegaba justo en ese momento, salía «la verificación no coincide» aunque el dato sí se hubiera grabado bien. Ahora se espera un poco después de cada sector, y si la verificación falla se reintenta una vez más antes de darla por mala.

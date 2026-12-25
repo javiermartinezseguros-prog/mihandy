@@ -68,16 +68,18 @@
       await pausa(120);  // grabar un sector en el flash le lleva un rato; el aviso puede llegar antes de que termine
       avance(0.7 + (0.2 * ++hecho) / sectores.length);
     }
+    const hex = (a) => (a ? [...a].map((x) => x.toString(16).padStart(2, '0')).join(' ') : '(no contestó)');
     for (const [d, n] of tramos) {
-      let leido = null;
+      let leido = null, ultimo = null;
       for (let intento = 0; intento < 2 && !leido; intento++) {
         if (intento) await pausa(200);  // un solo reintento: si fue solo el flash terminando, ahora ya está
         await canal.escribir(pedido(d, n));
         const cab = await canal.leer(3);
         const l = cab[0] === 0x52 && ((cab[1] << 8) | cab[2]) === n ? await canal.leer(n) : null;
+        ultimo = l;
         if (l && !l.some((x, i) => x !== nuevo[C + d + i])) leido = l;
       }
-      if (!leido) throw new Error('La verificación no coincide. No apagues la radio y guardá la copia que se descargó.');
+      if (!leido) throw new Error(`La verificación no coincide en 0x${d.toString(16)} (${n} byte(s)). Se esperaba: ${hex(nuevo.subarray(C + d, C + d + n))} — se leyó: ${hex(ultimo)}. No apagues la radio y guardá la copia que se descargó.`);
     }
     avance(1);
     await canal.escribir(Uint8Array.of(0x43, 6, 1));  // reinicia para tomar los cambios
