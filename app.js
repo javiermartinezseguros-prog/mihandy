@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.24.1';
+  const VERSION = '0.24.2';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {
@@ -125,8 +125,27 @@
     a.download = nombre; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  function escribirRadio() {
-    if (!base) return dialogo('Primero leé la radio', '<p>Para escribir, apretá <b>Leer de la radio</b>, hacé los cambios y después <b>Escribir en la radio</b>.</p><p>Un archivo abierto del disco todavía no se puede volcar entero a la radio.</p>', [['Aceptar', 'v']]);
+  async function escribirRadio() {
+    if (!cp) return;
+    if (!navigator.serial) return dialogo('Hace falta Chrome o Edge', '<p>Este navegador no puede usar el cable. Abrí MiHandy con Google Chrome o Microsoft Edge.</p>', [['Aceptar', 'v']]);
+    if (!base) {
+      // un archivo abierto del disco (Ctrl+O), no leído ahora: hace falta ver cómo está la radio
+      // en este momento para saber qué cambió y para la copia de seguridad. Todavía no se escribe nada.
+      let canal = null, seguir = true;
+      try {
+        canal = await Radio.abrirPuerto();
+        dialogo('Leyendo la radio…', '<p>Para saber qué hace falta cambiar, primero se lee cómo está la radio ahora. Dejala prendida y no saques el cable. No se escribe nada.</p><progress id="avance" max="1" value="0" style="width:100%"></progress>', [['Detener', 'r', () => { seguir = false; }]]);
+        base = await Radio.leer(canal, (f) => { const p = $('#avance'); if (p) p.value = f; }, () => seguir);
+        cerrarCapa();
+      } catch (e) {
+        cerrarCapa();
+        if (e.name === 'NotFoundError') return;
+        return dialogo('No se pudo leer la radio', `<p>${esc(e.message)}</p><p>No se modificó nada. Cerrá otros programas que usen el cable.</p>`, [['Cerrar', 'r'], ['Reintentar', 'p', escribirRadio]]);
+      } finally {
+        if (canal) await canal.cerrar().catch(() => {});
+      }
+      if (!seguir || !base) return;
+    }
     const nuevo = CP.guardar(cp);
     if (nuevo.every((x, i) => x === base[i])) return dialogo('No hay cambios', '<p>La radio ya está igual.</p>', [['Aceptar', 'v']]);
     dialogo('¿Escribir en la radio?', '<p>Se escriben solo tus cambios. Antes se descarga una copia de cómo está la radio ahora.</p><p><b>No la apagues ni saques el cable.</b> Al terminar, la radio se reinicia sola.</p>', [['Cancelar', 'r'], ['Escribir', 'v', async () => {

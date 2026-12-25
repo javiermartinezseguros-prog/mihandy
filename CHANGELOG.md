@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.24.2 (25/12/2026)
+
+- **Arreglo real encontrado**: al abrir un archivo .opendmr editado (Ctrl+O) y apretar «Escribir en la radio», salía «Primero leé la radio», y leer la radio pisaba el archivo abierto con lo que hubiera en la radio en ese momento (volviendo a pedir lo mismo en un círculo sin salida). Ahora, al escribir un archivo abierto del disco, la app lee la radio en ese momento nomás para saber qué cambió — sin tocar lo que tenías abierto — y sigue como siempre (copia previa, solo los bytes distintos, comprobación).
+
 ## 0.24.1 (25/12/2026)
 
 - **Arreglo real encontrado**: al elegir «Ocultar frecuencia» en una zona salía «el archivo tiene ese dato con otro tamaño». El número que usaba esta app para guardarlo ya estaba ocupado en algunas radios por una build de prueba vieja de OpenDMR (nunca llegó a fusionarse, pero quedó grabada en el flash de datos de esas radios, que no se borra al actualizar el firmware). Cambiado a un número que no choca.
