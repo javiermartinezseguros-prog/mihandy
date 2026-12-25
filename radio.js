@@ -6,6 +6,7 @@
   const BLOQUE = 1024, TAM = 0xAF000, CAB = 'OPENDMR-CPS 1\n';
   const TOTAL = REGIONES.reduce((s, [a, b]) => s + b - a, 0);
   const pedido = (dir, largo) => Uint8Array.of(0x52, 1, (dir >>> 24) & 255, (dir >>> 16) & 255, (dir >>> 8) & 255, dir & 255, (largo >> 8) & 255, largo & 255);
+  const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // canal: { escribir(bytes), leer(n) -> Uint8Array de n bytes, o error }.  Devuelve los bytes de un .opendmr
   async function leer(canal, avance = () => {}, seguir = () => true) {
@@ -33,14 +34,20 @@
     if (r[0] !== bytes[0] || r[1] !== bytes[1]) throw new Error('La radio rechazó la escritura.');
   }
 
+  // la radio tiene ajustes que solo pasan al flash cuando se lo pide (si no, una lectura puede verlos
+  // viejos todavía). Pedirlo antes de CUALQUIER lectura que se vaya a usar como base de una escritura.
+  async function guardarAjustes(canal) {
+    await canal.escribir(Uint8Array.of(0x43, 6, 2));
+    await canal.leer(1);
+  }
+
   // original: el archivo tal como se leyó; nuevo: el editado. Devuelve cuántos bytes cambió en la radio.
   async function escribir(canal, original, nuevo, respaldo, avance = () => {}) {
     const C = CAB.length, cambios = [];
     for (let d = 0; d < TAM; d++) if (original[C + d] !== nuevo[C + d]) cambios.push(d);
     if (!cambios.length) return 0;
     if (!cambios.every((d) => REGIONES.some(([a, b]) => d >= a && d < b))) throw new Error('Hay cambios fuera de la zona que se puede escribir.');
-    await canal.escribir(Uint8Array.of(0x43, 6, 2));  // que la radio guarde sus ajustes antes de leerla
-    await canal.leer(1);
+    await guardarAjustes(canal);  // que la radio guarde sus ajustes antes de leerla
     const actual = await leer(canal, (f) => avance(f * 0.7));
     if (cambios.some((d) => actual[C + d] !== original[C + d])) throw new Error('La radio cambió desde que la leíste. Volvé a leerla y repetí el cambio. No se escribió nada.');
     respaldo(actual);
@@ -58,13 +65,19 @@
         await esperar(canal, [0x58, 2, (d >>> 24) & 255, (d >>> 16) & 255, (d >>> 8) & 255, d & 255, n >> 8, n & 255, ...nuevo.subarray(C + d, C + d + n)]);
       }
       await esperar(canal, [0x58, 3]);
+      await pausa(120);  // grabar un sector en el flash le lleva un rato; el aviso puede llegar antes de que termine
       avance(0.7 + (0.2 * ++hecho) / sectores.length);
     }
     for (const [d, n] of tramos) {
-      await canal.escribir(pedido(d, n));
-      const cab = await canal.leer(3);
-      const leido = cab[0] === 0x52 && ((cab[1] << 8) | cab[2]) === n ? await canal.leer(n) : null;
-      if (!leido || leido.some((x, i) => x !== nuevo[C + d + i])) throw new Error('La verificación no coincide. No apagues la radio y guardá la copia que se descargó.');
+      let leido = null;
+      for (let intento = 0; intento < 2 && !leido; intento++) {
+        if (intento) await pausa(200);  // un solo reintento: si fue solo el flash terminando, ahora ya está
+        await canal.escribir(pedido(d, n));
+        const cab = await canal.leer(3);
+        const l = cab[0] === 0x52 && ((cab[1] << 8) | cab[2]) === n ? await canal.leer(n) : null;
+        if (l && !l.some((x, i) => x !== nuevo[C + d + i])) leido = l;
+      }
+      if (!leido) throw new Error('La verificación no coincide. No apagues la radio y guardá la copia que se descargó.');
     }
     avance(1);
     await canal.escribir(Uint8Array.of(0x43, 6, 1));  // reinicia para tomar los cambios
@@ -299,6 +312,6 @@
     };
   }
 
-  const Radio = { leer, escribir, leerMapas, escribirMapas, leerIdiomas, ponerIdioma, quitarIdioma, hayBaseNueva, escribirDatos, escribirMundial, quitarMundial, registros, abrirPuerto, TOTAL };
+  const Radio = { leer, escribir, guardarAjustes, leerMapas, escribirMapas, leerIdiomas, ponerIdioma, quitarIdioma, hayBaseNueva, escribirDatos, escribirMundial, quitarMundial, registros, abrirPuerto, TOTAL };
   if (typeof module !== 'undefined') module.exports = Radio; else raiz.Radio = Radio;
 })(this);

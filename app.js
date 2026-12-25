@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.24.2';
+  const VERSION = '0.24.3';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {
@@ -135,6 +135,7 @@
       try {
         canal = await Radio.abrirPuerto();
         dialogo('Leyendo la radio…', '<p>Para saber qué hace falta cambiar, primero se lee cómo está la radio ahora. Dejala prendida y no saques el cable. No se escribe nada.</p><progress id="avance" max="1" value="0" style="width:100%"></progress>', [['Detener', 'r', () => { seguir = false; }]]);
+        await Radio.guardarAjustes(canal);
         base = await Radio.leer(canal, (f) => { const p = $('#avance'); if (p) p.value = f; }, () => seguir);
         cerrarCapa();
       } catch (e) {

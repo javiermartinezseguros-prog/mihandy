@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.24.3 (25/12/2026)
+
+- **Dos arreglos reales encontrados, probando un cambio grande (fusionar 26 canales en una zona + corregir el gateway de APRS) por primera vez**: 1) la radio guarda algunos ajustes en el flash solo cuando se lo piden; la lectura que se hace antes de escribir no se lo pedía, y a veces eso hacía creer que «la radio cambió desde que la leíste» sin ser cierto. 2) grabar un sector del flash le lleva un rato más de lo que tarda en contestar «listo»; si la verificación posterior llegaba justo en ese momento, salía «la verificación no coincide» aunque el dato sí se hubiera grabado bien. Ahora se espera un poco después de cada sector, y si la verificación falla se reintenta una vez más antes de darla por mala.
+
 ## 0.24.2 (25/12/2026)
 
 - **Arreglo real encontrado**: al abrir un archivo .opendmr editado (Ctrl+O) y apretar «Escribir en la radio», salía «Primero leé la radio», y leer la radio pisaba el archivo abierto con lo que hubiera en la radio en ese momento (volviendo a pedir lo mismo en un círculo sin salida). Ahora, al escribir un archivo abierto del disco, la app lee la radio en ese momento nomás para saber qué cambió — sin tocar lo que tenías abierto — y sigue como siempre (copia previa, solo los bytes distintos, comprobación).
