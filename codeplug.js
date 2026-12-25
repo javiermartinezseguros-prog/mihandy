@@ -85,6 +85,7 @@
       n, nombre: nombre(m, a), rx: frec(16), tx: frec(20), modo, potencia: m[a + 25],
       tonoRx: tono(m, a + 32), tonoTx: tono(m, a + 34), grupo: m[a + 43], color: m[a + 44] & 15,
       contacto: u16(m, a + 46), ranura: m[a + 49] & 0x40 ? 2 : 1, soloRx: !!(m[a + 51] & 4), ancho: m[a + 51] & 2 ? 25 : 12.5,
+      ocultarFrec: (m[a + 50] >> 2) & 3,  // codeplug.h CODEPLUG_HIDE_FREQ_x: 0 como la radio/zona, 1 mostrar, 2 ocultar
     };
   }
   function ponerCanal(cp, n, campo, v) {
@@ -115,6 +116,7 @@
       case 'ranura': return pbits(49, 0x40, Number(v) === 2);
       case 'soloRx': return pbits(51, 4, v);
       case 'ancho': return pbits(51, 2, Number(v) === 25);
+      case 'ocultarFrec': m[a + 50] = (m[a + 50] & ~0x0C) | ((v & 3) << 2); return;
       default: throw new Error('Campo desconocido: ' + campo);
     }
   }
@@ -197,7 +199,7 @@
       if (!bit(cp.m, A_ZONAS_USO, i) || cp.m[dirZona(cp, i)] === 0xFF) continue;  // sin nombre: restos de memoria
       const a = dirZona(cp, i), lista = [];
       for (let k = 0; k < cp.porZona && u16(cp.m, a + 16 + 2 * k) >= 1 && u16(cp.m, a + 16 + 2 * k) <= 1024; k++) lista.push(u16(cp.m, a + 16 + 2 * k));
-      r.push({ i, nombre: nombre(cp.m, a), canales: lista });
+      r.push({ i, nombre: nombre(cp.m, a), canales: lista, ocultarFrec: AJ.zonaOcultarFrec(cp, i) });
     }
     return r;
   }

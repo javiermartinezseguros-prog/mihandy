@@ -3,6 +3,7 @@
 (function (raiz) {
   'use strict';
   const BASE = 128 * 1024, AJ = 0x604B, IMG = 1, SALTOS = 0x44540005, LARGO_IMG = 32 + 38400, MAX_SALTOS = 32;
+  const ZONA_OCULTAR_FREC = 0x4454000B, ZONAS_MAX = 68; // codeplug.h CODEPLUG_ZONES_MAX: un byte por zona (su i)
   const ATAJOS_TIPO = 0x44540002, ATAJOS_CUPOS = 32, ATAJOS_VERSION_MAX = 10, LARGO_ATAJOS = 4 + 4 * ATAJOS_CUPOS;
   const u32 = (m, a) => (m[a] | (m[a + 1] << 8) | (m[a + 2] << 16) | (m[a + 3] << 24)) >>> 0;
   const p32 = (m, a, v) => { for (let i = 0; i < 4; i++) m[a + i] = (v >>> (8 * i)) & 255; };
@@ -136,6 +137,18 @@
   }
   const quitarSalto = (cp, i) => guardarSaltos(cp, saltos(cp).filter((_, k) => k !== i));
 
+  // ---- "Ocultar frecuencia" de cada zona (codeplug.h codeplug_zone_hide_freq): 0 como la radio, 1 mostrar, 2 ocultar.
+  // Un byte por zona (su índice i, el mismo que CP.zonas() usa para los canales), nunca escrito por el firmware ----
+  function zonaOcultarFrec(cp, i) {
+    const b = buscar(cp, ZONA_OCULTAR_FREC);
+    const v = b.datos === undefined || b.largo !== ZONAS_MAX ? 0 : cp.m[b.datos + i];
+    return v <= 2 ? v : 0;
+  }
+  function ponerZonaOcultarFrec(cp, i, v) {
+    const a = bloque(cp, ZONA_OCULTAR_FREC, ZONAS_MAX);
+    cp.m[a + i] = v & 3;
+  }
+
   // ---- atajos de teclado (keymap.c, custom_data CUSTOM_DATA_TYPE_KEYMAP): mantener, ranura (clic derecho) ----
   // Las teclas en el orden del firmware (ui.h): código = posición en esta lista; SIN_TECLA: ninguna asignada
   const TECLAS = ['Verde (Menú)', '3', '2', '1', 'Izquierda', '6', '5', '4', 'Derecha', '9', '8', '7', 'Rojo (Atrás)',
@@ -237,6 +250,7 @@
 
   const AJUSTES = {
     buscar, bloque, CAMPOS, ajustes, ponerAjuste, imagen, ponerImagen, quitarImagen, saltos, agregarSalto, quitarSalto, LARGO_IMG,
+    zonaOcultarFrec, ponerZonaOcultarFrec,
     TECLAS, SIN_TECLA, atajos, ponerAtajo, restaurarAtajo, restaurarAtajos,
   };
   if (typeof module !== 'undefined') module.exports = AJUSTES; else raiz.AJ = AJUSTES;

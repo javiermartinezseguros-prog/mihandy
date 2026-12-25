@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.23.0';
+  const VERSION = '0.24.0';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {
@@ -523,7 +523,8 @@
         ${lista_('Potencia', 'potencia', c.potencia, CP.POTENCIAS.map((p, i) => [i, p]))}
         ${fm ? campo_('Subtono Rx', 'tonoRx', c.tonoRx) + campo_('Subtono Tx', 'tonoTx', c.tonoTx) + lista_('Ancho', 'ancho', c.ancho, [[12.5, '12,5 kHz'], [25, '25 kHz']]) : ''}
         ${dmr ? lista_('Código de color', 'color', c.color, Array.from({ length: 16 }, (_, i) => [i, i])) + lista_('Ranura (TS)', 'ranura', c.ranura, [[1, 'TS 1'], [2, 'TS 2']])
-          + lista_('Contacto', 'contacto', c.contacto, [[0, 'Ninguno'], ...contactos.map((x) => [x.i, x.nombre])]) + lista_('Lista TG', 'grupo', c.grupo, [[0, 'Ninguna'], ...grupos.map((x) => [x.i, x.nombre])]) : ''}`;
+          + lista_('Contacto', 'contacto', c.contacto, [[0, 'Ninguno'], ...contactos.map((x) => [x.i, x.nombre])]) + lista_('Lista TG', 'grupo', c.grupo, [[0, 'Ninguna'], ...grupos.map((x) => [x.i, x.nombre])]) : ''}
+        ${p ? '' : lista_('Ocultar frecuencia', 'ocultarFrec', c.ocultarFrec, [[0, 'Como la zona o la radio'], [1, 'Mostrar'], [2, 'Ocultar']])}`;
   }
   function verVfo() {
     const contactos = CP.contactos(cp), grupos = CP.grupos(cp);
@@ -636,7 +637,9 @@
       const dentro = z[clave].map((id, k) => `<tr><td>${esc(nombreDe.get(id) || '¿' + id + '?')}</td><td style="text-align:right"><button data-a="arriba" data-k="${k}" aria-label="Subir">${ico('subir')}</button> <button data-a="abajo" data-k="${k}" aria-label="Bajar">${ico('bajar')}</button> <button data-a="sacar" data-k="${k}" aria-label="Sacar">✕</button></td></tr>`);
       const fuera = disponibles.filter((d) => !z[clave].includes(d.id) && coincide(d.nombre))
         .map((d) => `<tr><td>${esc(d.nombre)}</td><td style="text-align:right"><button data-a="poner" data-k="${d.id}" aria-label="Agregar" ${z[clave].length >= maximo ? 'disabled' : ''}>＋</button></td></tr>`);
-      medio = `<div class="card" style="flex:1"><div class="enc"><input id="c-nombre" data-k="nombre" value="${esc(z.nombre)}" aria-label="Nombre"><small>${z[clave].length}/${maximo}</small></div>${clave === 'canales' ? ayudaSistema(z) : ''}<table><tbody>${dentro.join('')}</tbody></table></div>
+      medio = `<div class="card" style="flex:1"><div class="enc"><input id="c-nombre" data-k="nombre" value="${esc(z.nombre)}" aria-label="Nombre"><small>${z[clave].length}/${maximo}</small></div>
+        ${t === 'Zonas' ? lista('Ocultar frecuencia', 'ocultarFrec', z.ocultarFrec, [[0, 'Como la radio'], [1, 'Mostrar'], [2, 'Ocultar']]) : ''}
+        ${clave === 'canales' ? ayudaSistema(z) : ''}<table><tbody>${dentro.join('')}</tbody></table></div>
         <div class="card" style="flex:1"><div class="enc">${lupa()}</div><table><thead><tr><th>Para agregar</th><th></th></tr></thead><tbody>${fuera.join('')}</tbody></table></div>`;
     }
     return titulo(t, `${todos.length}` + (t === 'Zonas' ? ` · hasta ${maximo} canales cada una` : ''), (t === 'Zonas' && maximo === 16 ? boton('ampliar', 'Ampliar a 80 canales', 'mas') : '') + (t === 'Zonas' ? boton('zonaDatos', 'Zona de datos', 'mas') : '') + boton('nuevo', 'Añadir', 'mas', 'v')) + `<div class="f"><div class="card col">${tabla(['Nombre', clave === 'canales' ? 'Canales' : 'Contactos'], filas)}</div>${medio}</div>`;
@@ -811,6 +814,7 @@
       else if (sec === 'mensajes') EX.ponerFrase(cp, Number(k), v);
       else if (sec === 'satelites') { const [i, c] = k.split(':'); EX.ponerSatelite(cp, Number(i), c, v); }
       else if (sec === 'temas') { if (k === 'nombreTema') EX.nombrarTema(cp, temaSel, v); else EX.ponerColor(cp, temaSel, Number(k), v); }
+      else if (sec === 'zonas' && k === 'ocultarFrec') AJ.ponerZonaOcultarFrec(cp, id, Number(v));
       else conjunto().poner(cp, id, { nombre: v });
     };
     setTimeout(() => intentar(hacer));  // después del Tab o del clic que sacó el foco

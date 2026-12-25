@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.24.0 (25/12/2026)
+
+- **Ocultar frecuencia por canal y por zona**: hasta ahora era un ajuste único de toda la radio (Opciones → pantalla → Opc. pantalla → Ocultar frec., en el handy). Ahora cada **canal** y cada **zona** pueden quedar en «Como la radio/zona», «Mostrar» u «Ocultar»: el canal manda sobre la zona activa, y la zona sobre el ajuste general de la radio. El de zona solo se puede poner desde acá (las zonas no tienen pantalla propia en el firmware); el de canal se puede cambiar desde los dos lados.
+
 ## 0.23.0 (20/12/2026)
 
 - **Bug real encontrado y arreglado**: a un colega le compiló con los tres juegos aunque no había tildado «Juegos». Pasaba en dos lugares: en el `Makefile` del firmware (al pasar `SNAKE=1`/`PACMAN=1`/`TETRIS=1` por la terminal, el intento del Makefile de apagarlos si «Juegos» está en 0 no tenía efecto: en `make`, lo que se pasa por la terminal manda sobre una asignación común dentro del archivo — necesitaba `override`) y en esta app (el comando generado mandaba esos tres tildados de fábrica aunque «Juegos» estuviera destildado). Los dos quedaron arreglados.
