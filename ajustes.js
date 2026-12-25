@@ -3,7 +3,9 @@
 (function (raiz) {
   'use strict';
   const BASE = 128 * 1024, AJ = 0x604B, IMG = 1, SALTOS = 0x44540005, LARGO_IMG = 32 + 38400, MAX_SALTOS = 32;
-  const ZONA_OCULTAR_FREC = 0x4454000B, ZONAS_MAX = 68; // codeplug.h CODEPLUG_ZONES_MAX: un byte por zona (su i)
+  // 0x4454000B: lo usaba una build de prueba vieja de OpenDMR, nunca fusionada (#139), y puede seguir en algunas
+  // radios (la tuya, si la probaste): con ese número ya ocupado, un bloque de otro tamaño rompe la lectura
+  const ZONA_OCULTAR_FREC = 0x44540080, ZONAS_MAX = 68; // codeplug.h CODEPLUG_ZONES_MAX: un byte por zona (su i)
   const ATAJOS_TIPO = 0x44540002, ATAJOS_CUPOS = 32, ATAJOS_VERSION_MAX = 10, LARGO_ATAJOS = 4 + 4 * ATAJOS_CUPOS;
   const u32 = (m, a) => (m[a] | (m[a + 1] << 8) | (m[a + 2] << 16) | (m[a + 3] << 24)) >>> 0;
   const p32 = (m, a, v) => { for (let i = 0; i < 4; i++) m[a + i] = (v >>> (8 * i)) & 255; };

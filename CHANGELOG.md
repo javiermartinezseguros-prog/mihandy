@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.24.1 (25/12/2026)
+
+- **Arreglo real encontrado**: al elegir «Ocultar frecuencia» en una zona salía «el archivo tiene ese dato con otro tamaño». El número que usaba esta app para guardarlo ya estaba ocupado en algunas radios por una build de prueba vieja de OpenDMR (nunca llegó a fusionarse, pero quedó grabada en el flash de datos de esas radios, que no se borra al actualizar el firmware). Cambiado a un número que no choca.
+
 ## 0.24.0 (25/12/2026)
 
 - **Ocultar frecuencia por canal y por zona**: hasta ahora era un ajuste único de toda la radio (Opciones → pantalla → Opc. pantalla → Ocultar frec., en el handy). Ahora cada **canal** y cada **zona** pueden quedar en «Como la radio/zona», «Mostrar» u «Ocultar»: el canal manda sobre la zona activa, y la zona sobre el ajuste general de la radio. El de zona solo se puede poner desde acá (las zonas no tienen pantalla propia en el firmware); el de canal se puede cambiar desde los dos lados.
