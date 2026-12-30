@@ -11,6 +11,9 @@
   const LENTO = 115200;
   const SECTOR = 4096;
   const FLASH_BASE = 0xC000, FLASH_END = 0x100000;
+  const DATA_FLAG = 0x80000000;  // updater.c: una dirección de la memoria de datos, no la de programa
+  const DATA_BASE = 0x200000, DATA_END = 0x280000;  // src/services/fwdata.h
+  const DATA_MAGIC = 'ODMRDAT1';
   const UPDATER_AREA = 0x44400;
   const ERRORES = { 1: 'el sector llegó dañado', 2: 'la dirección queda fuera del área del firmware', 3: 'al releerlo salió distinto', 4: 'la memoria estaba ocupada', 5: 'el pedido se cortó' };
 
@@ -193,32 +196,37 @@
     if (!r) canal.vaciar();
   }
   async function reiniciar(canal) {
-    await canal.escribir([0x42]);  // 'B'
-    await canal.leer(1, 5000);
-    let lento = await canal.reabrir(LENTO);
-    const pares = [[0x14010000, 0x5ADA7200], [0x14010010, 0], [0x14010008, 0xC0000000], [0x14010000, 0]];
-    const limite = Date.now() + 15000;
-    while (Date.now() < limite) {
-      let ok = true;
-      for (const [direccion, valor] of pares) {
-        const linea = new TextEncoder().encode('mem set 0x' + direccion.toString(16) + ' 4 0x' + valor.toString(16));
-        await espera(50);
-        lento.vaciar();
-        await lento.escribir([0x44, 0x74, ...u16(linea.length), ...linea]);  // 'Dt'
-        let vista = await lento.tras([0x44, 0x74], 0, 300);
-        if (!vista) {
-          await lento.escribir([0x44, 0x56, ...u32(direccion), 4, ...u32(valor)]);  // 'DV'
-          vista = await lento.tras([0x44, 0x56], 0, 300);
-          if (!vista) { ok = false; break; }
+    try {
+      await canal.escribir([0x42]);  // 'B'
+      await canal.leer(1, 5000);
+      canal = await canal.reabrir(LENTO); // último uso del puerto: se cierra en el finally de acá abajo
+      const pares = [[0x14010000, 0x5ADA7200], [0x14010010, 0], [0x14010008, 0xC0000000], [0x14010000, 0]];
+      const limite = Date.now() + 15000;
+      while (Date.now() < limite) {
+        let ok = true;
+        for (const [direccion, valor] of pares) {
+          const linea = new TextEncoder().encode('mem set 0x' + direccion.toString(16) + ' 4 0x' + valor.toString(16));
+          await espera(50);
+          canal.vaciar();
+          await canal.escribir([0x44, 0x74, ...u16(linea.length), ...linea]);  // 'Dt'
+          let vista = await canal.tras([0x44, 0x74], 0, 300);
+          if (!vista) {
+            await canal.escribir([0x44, 0x56, ...u32(direccion), 4, ...u32(valor)]);  // 'DV'
+            vista = await canal.tras([0x44, 0x56], 0, 300);
+            if (!vista) { ok = false; break; }
+          }
         }
+        if (ok) return;
       }
-      if (ok) return;
+      throw new Error('La radio no volvió después de reiniciar: puede que el watchdog la siga reiniciando sola. Apagala y prendela a mano.');
+    } finally {
+      await canal.cerrar().catch(() => {});
     }
-    throw new Error('La radio no volvió después de reiniciar: puede que el watchdog la siga reiniciando sola. Apagala y prendela a mano.');
   }
 
-  // ---- todo junto: imagenCompleta es el opendmr.bin (Uint8Array), tal cual lo compila `make` ----
-  async function actualizar(canal, imagenCompleta, opciones = {}) {
+  // ---- todo junto: imagenCompleta es el opendmr.bin, datosCompletos el opendmr_data.bin (los dos Uint8Array, tal
+  // cual los compila `make`); datosCompletos es opcional (sin letras con tilde ni códec si no se manda) ----
+  async function actualizar(canal, imagenCompleta, datosCompletos, opciones = {}) {
     const avisar = opciones.avisar || (() => {});
     const avanzar = opciones.avanzar || (() => {});
     let imagen = imagenCompleta;
@@ -227,36 +235,56 @@
     let relleno = imagen;
     if (relleno.length % SECTOR) { const r = new Uint8Array(Math.ceil(relleno.length / SECTOR) * SECTOR).fill(0xFF); r.set(relleno); relleno = r; }
     if (FLASH_BASE + relleno.length > FLASH_END) throw new Error('El firmware es demasiado grande para la memoria del handy.');
-    const sectores = [];
-    for (let i = 0; i < relleno.length; i += SECTOR) sectores.push([FLASH_BASE + i, relleno.subarray(i, i + SECTOR)]);
+    const programa = [];
+    for (let i = 0; i < relleno.length; i += SECTOR) programa.push([FLASH_BASE + i, relleno.subarray(i, i + SECTOR)]);
+
+    let datosSectores = [];
+    if (datosCompletos) {
+      if (String.fromCharCode(...datosCompletos.subarray(0, 8)) !== DATA_MAGIC) throw new Error('El archivo de datos no empieza con el encabezado esperado (ODMRDAT1): no es un opendmr_data.bin válido.');
+      let datos = datosCompletos;
+      if (datos.length % SECTOR) { const r = new Uint8Array(Math.ceil(datos.length / SECTOR) * SECTOR).fill(0xFF); r.set(datos); datos = r; }
+      if (DATA_BASE + datos.length > DATA_END) throw new Error('El archivo de datos es demasiado grande para la memoria del handy.');
+      for (let i = 0; i < datos.length; i += SECTOR) datosSectores.push([(DATA_FLAG | (DATA_BASE + i)) >>> 0, datos.subarray(i, i + SECTOR)]);
+    }
+    // el sector del encabezado (el primero) al final: una actualización cortada a mitad no deja un encabezado que
+    // coincida con datos a medio escribir (tools/debug/fw_update.py)
+    const sectores = datosSectores.slice(1).concat(programa, datosSectores.slice(0, 1));
 
     avisar('Conectando con el firmware…');
     await arrancar(canal);
     avisar('Acelerando la conexión…');
-    canal = await acelerarVelocidad(canal, avisar);
-    avisar('Escribiendo (no apagues la radio ni saques el cable)…');
-    let escritos = 0;
-    for (let i = 0; i < sectores.length; i++) {
-      const [direccion, datos] = sectores[i];
-      if (await crcSector(canal, direccion) !== crc32(datos)) { await escribirSector(canal, direccion, datos); escritos++; }
-      await progreso(canal, i + 1, sectores.length);
-      avanzar((i + 1) / sectores.length);
+    canal = await acelerarVelocidad(canal, avisar); // reabrir(): un puerto nuevo (más rápido) con el mismo puerto físico
+    try {
+      avisar('Escribiendo (no apagues la radio ni saques el cable)…');
+      let escritos = 0;
+      for (let i = 0; i < sectores.length; i++) {
+        const [direccion, datos] = sectores[i];
+        if (await crcSector(canal, direccion) !== crc32(datos)) { await escribirSector(canal, direccion, datos); escritos++; }
+        await progreso(canal, i + 1, sectores.length);
+        avanzar((i + 1) / sectores.length);
+      }
+      avisar('Comprobando que quedó todo bien…');
+      const buscarDistintos = async () => {
+        const malos = [];
+        for (const [direccion, datos] of sectores) if (await crcSector(canal, direccion) !== crc32(datos)) malos.push(direccion);
+        return malos;
+      };
+      let malos = await buscarDistintos();
+      for (let ronda = 0; ronda < 2 && malos.length; ronda++) {
+        for (const direccion of malos) await escribirSector(canal, direccion, sectores.find((s) => s[0] === direccion)[1]);
+        malos = await buscarDistintos();
+      }
+      if (malos.length) throw new Error('Quedaron ' + malos.length + ' sectores distintos después de reintentar: no reinicio la radio. Volvé a intentar: lo que ya está bien no se vuelve a escribir.');
+      avisar('Reiniciando la radio…');
+      await reiniciar(canal); // cierra el puerto por su cuenta, incluso si falla
+      return { sectoresEscritos: escritos, sectoresTotales: sectores.length };
+    } catch (e) {
+      // OWN: canal pasó por reabrir() (otra velocidad): es un puerto distinto del que recibimos, y quien nos llamó
+      // cierra ESE (ya no el que sigue realmente abierto) - sin esto, el puerto queda abierto de verdad y el próximo
+      // intento se encuentra "The port is already open". reiniciar() ya cierra el suyo en el camino sin error.
+      await canal.cerrar().catch(() => {});
+      throw e;
     }
-    avisar('Comprobando que quedó todo bien…');
-    const buscarDistintos = async () => {
-      const malos = [];
-      for (const [direccion, datos] of sectores) if (await crcSector(canal, direccion) !== crc32(datos)) malos.push(direccion);
-      return malos;
-    };
-    let malos = await buscarDistintos();
-    for (let ronda = 0; ronda < 2 && malos.length; ronda++) {
-      for (const direccion of malos) await escribirSector(canal, direccion, sectores.find((s) => s[0] === direccion)[1]);
-      malos = await buscarDistintos();
-    }
-    if (malos.length) throw new Error('Quedaron ' + malos.length + ' sectores distintos después de reintentar: no reinicio la radio. Volvé a intentar: lo que ya está bien no se vuelve a escribir.');
-    avisar('Reiniciando la radio…');
-    await reiniciar(canal);
-    return { sectoresEscritos: escritos, sectoresTotales: sectores.length };
   }
 
   const Firmware = { abrirPuerto, actualizar, updaterBytes, crc32 };

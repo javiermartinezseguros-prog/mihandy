@@ -2,6 +2,7 @@
    Solo se tocan los bytes del dato editado; el resto queda como estaba. */
 (function (raiz) {
   'use strict';
+  const AJ = typeof module !== 'undefined' ? require('./ajustes.js') : raiz.AJ;
   const CAB = 'OPENDMR-CPS 1\n', TAM = 0xAF000, F = 0x20000;
   const CANAL = 56, BANCO = 128, ZONAS_MAX = 68, A_ZONAS_USO = 0x8010, A_ZONAS = 0x8030;
   const A_CONTACTOS = F + 0x87620, A_GRUPO_LARGO = F + 0x8D620, A_GRUPOS = F + 0x8D6A0;

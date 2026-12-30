@@ -6,6 +6,7 @@
   // 0x4454000B: lo usaba una build de prueba vieja de OpenDMR, nunca fusionada (#139), y puede seguir en algunas
   // radios (la tuya, si la probaste): con ese número ya ocupado, un bloque de otro tamaño rompe la lectura
   const ZONA_OCULTAR_FREC = 0x44540080, ZONAS_MAX = 68; // codeplug.h CODEPLUG_ZONES_MAX: un byte por zona (su i)
+  const FM_BLOQUEADA = 0x44540085; // fm_radio.c CUSTOM_DATA_TYPE_FM_BROADCAST_BLOCKED: un byte, nunca escrito por la radio
   const ATAJOS_TIPO = 0x44540002, ATAJOS_CUPOS = 32, ATAJOS_VERSION_MAX = 10, LARGO_ATAJOS = 4 + 4 * ATAJOS_CUPOS;
   const u32 = (m, a) => (m[a] | (m[a + 1] << 8) | (m[a + 2] << 16) | (m[a + 3] << 24)) >>> 0;
   const p32 = (m, a, v) => { for (let i = 0; i < 4; i++) m[a + i] = (v >>> (8 * i)) & 255; };
@@ -151,6 +152,16 @@
     cp.m[a + i] = v & 3;
   }
 
+  // ---- radio FM comercial (87-108 MHz): bloqueada para siempre desde el CPS, nunca por la radio ----
+  function fmBloqueada(cp) {
+    const b = buscar(cp, FM_BLOQUEADA);
+    return b.datos !== undefined && b.largo === 1 && cp.m[b.datos] !== 0;
+  }
+  function ponerFmBloqueada(cp, v) {
+    const a = bloque(cp, FM_BLOQUEADA, 1);
+    cp.m[a] = v ? 1 : 0;
+  }
+
   // ---- atajos de teclado (keymap.c, custom_data CUSTOM_DATA_TYPE_KEYMAP): mantener, ranura (clic derecho) ----
   // Las teclas en el orden del firmware (ui.h): código = posición en esta lista; SIN_TECLA: ninguna asignada
   const TECLAS = ['Verde (Menú)', '3', '2', '1', 'Izquierda', '6', '5', '4', 'Derecha', '9', '8', '7', 'Rojo (Atrás)',
@@ -250,10 +261,39 @@
     if (b.datos !== undefined) cp.m.fill(0xFF, b.datos, b.datos + b.largo);
   }
 
+  // ---- ubicación fija (settings.h location_lat/location_lon): la usa el APRS cuando no hay señal de GPS
+  //      (services/aprs.c fixed_position(), si el canal APRS no tiene su propia posición fija cargada).
+  //      Fixed point de 32 bits: bit de signo, 8 bits enteros, 23 bits de fracción sobre 100000. ----
+  const UBICACION_SIN = 0x7F000000, UBICACION_LAT = 4, UBICACION_LON = 8;
+  function ubicacionDecodificar(n) {
+    if (n === UBICACION_SIN) return null;
+    const v = ((n & 0x7FFFFFFF) >>> 23) + (n & 0x7FFFFF) / 100000;
+    return (n & 0x80000000) ? -v : v;
+  }
+  function ubicacionCodificar(grados) {
+    const neg = grados < 0, abs = Math.abs(grados), entero = Math.floor(abs), frac = Math.round((abs - entero) * 100000);
+    return ((neg ? 0x80000000 : 0) | (entero << 23) | frac) >>> 0;
+  }
+  function ubicacion(cp) {
+    if (!hayAjustes(cp)) return null;
+    const lat = ubicacionDecodificar(u32(cp.m, AJ + UBICACION_LAT)), lon = ubicacionDecodificar(u32(cp.m, AJ + UBICACION_LON));
+    return lat === null || lon === null ? null : { lat, lon };
+  }
+  function ponerUbicacion(cp, lat, lon) {
+    if (!hayAjustes(cp)) throw new Error('Este archivo no tiene ajustes de radio.');
+    if (String(lat).trim() === '' || String(lon).trim() === '') { p32(cp.m, AJ + UBICACION_LAT, UBICACION_SIN); p32(cp.m, AJ + UBICACION_LON, UBICACION_SIN); return; }
+    const la = Number(lat), lo = Number(lon);
+    if (!(la >= -90 && la <= 90)) throw new Error('La latitud va de -90 a 90 (vacío: sin ubicación fija).');
+    if (!(lo >= -180 && lo <= 180)) throw new Error('La longitud va de -180 a 180 (vacío: sin ubicación fija).');
+    p32(cp.m, AJ + UBICACION_LAT, ubicacionCodificar(la)); p32(cp.m, AJ + UBICACION_LON, ubicacionCodificar(lo));
+  }
+
   const AJUSTES = {
     buscar, bloque, CAMPOS, ajustes, ponerAjuste, imagen, ponerImagen, quitarImagen, saltos, agregarSalto, quitarSalto, LARGO_IMG,
     zonaOcultarFrec, ponerZonaOcultarFrec,
+    fmBloqueada, ponerFmBloqueada,
     TECLAS, SIN_TECLA, atajos, ponerAtajo, restaurarAtajo, restaurarAtajos,
+    ubicacion, ponerUbicacion,
   };
   if (typeof module !== 'undefined') module.exports = AJUSTES; else raiz.AJ = AJUSTES;
 })(this);

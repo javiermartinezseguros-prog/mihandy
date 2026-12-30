@@ -203,32 +203,39 @@
   async function verificar(canal, opciones = {}) {
     const avisar = opciones.avisar || (() => {});
     const avanzar = opciones.avanzar || (() => {});
-    await esperarArranque(canal, avisar);
-    avisar('Subiendo el lector a la memoria del handy…');
-    await subirLector(canal, (f) => avanzar(0.05 * f));
-    const divisor = await hola(canal);
-    if (divisor === null) throw new Error('El lector no arrancó en el handy.');
-    avisar('Acelerando la lectura…');
-    canal = await acelerar(canal, divisor);
-    avisar('Leyendo las memorias…');
-    const idPrograma = await idJedec(canal, CHIPS.programa);
-    const idDatos = await idJedec(canal, CHIPS.datos);
-    const capacidad = PROGRAMA_OK[idPrograma[2]] || 0;
-    const datosOk = DATOS_OK.has((idDatos[1] << 8) | idDatos[2]);
-    const resultado = {
-      idPrograma: Array.from(idPrograma), idDatos: Array.from(idDatos),
-      memoriaProgramaOk: !!capacidad, memoriaDatosOk: datosOk, firmwareActual: null, compatible: false, motivo: '',
-    };
-    if (!capacidad || !datosOk) {
-      resultado.motivo = 'Esas memorias no son las que maneja nuestro firmware. No se puede instalar.';
+    try {
+      await esperarArranque(canal, avisar);
+      avisar('Subiendo el lector a la memoria del handy…');
+      await subirLector(canal, (f) => avanzar(0.05 * f));
+      const divisor = await hola(canal);
+      if (divisor === null) throw new Error('El lector no arrancó en el handy.');
+      avisar('Acelerando la lectura…');
+      canal = await acelerar(canal, divisor); // reabrir(): un puerto nuevo (más rápido) con el mismo puerto físico
+      avisar('Leyendo las memorias…');
+      const idPrograma = await idJedec(canal, CHIPS.programa);
+      const idDatos = await idJedec(canal, CHIPS.datos);
+      const capacidad = PROGRAMA_OK[idPrograma[2]] || 0;
+      const datosOk = DATOS_OK.has((idDatos[1] << 8) | idDatos[2]);
+      const resultado = {
+        idPrograma: Array.from(idPrograma), idDatos: Array.from(idDatos),
+        memoriaProgramaOk: !!capacidad, memoriaDatosOk: datosOk, firmwareActual: null, compatible: false, motivo: '',
+      };
+      if (!capacidad || !datosOk) {
+        resultado.motivo = 'Esas memorias no son las que maneja nuestro firmware. No se puede instalar.';
+        return resultado;
+      }
+      avisar('Leyendo qué firmware tiene ahora (puede tardar unos minutos)…');
+      const programa = await leerPrograma(canal, (f) => avanzar(0.05 + 0.95 * f));
+      resultado.firmwareActual = queTiene(programa);
+      resultado.compatible = true;
+      if (!resultado.firmwareActual) resultado.motivo = 'Las memorias son compatibles, pero no encuentro ninguna marca de DM-32 conocida: revisalo con cuidado.';
       return resultado;
+    } finally {
+      // OWN: canal pasó por reabrir() (otra velocidad): es un puerto distinto del que recibimos, y quien nos llamó
+      // cierra ESE (ya no el que sigue realmente abierto) - sin esto, el puerto queda abierto de verdad y el paso
+      // siguiente (escribir el firmware) se encuentra "The port is already open"
+      await canal.cerrar().catch(() => {});
     }
-    avisar('Leyendo qué firmware tiene ahora (puede tardar unos minutos)…');
-    const programa = await leerPrograma(canal, (f) => avanzar(0.05 + 0.95 * f));
-    resultado.firmwareActual = queTiene(programa);
-    resultado.compatible = true;
-    if (!resultado.firmwareActual) resultado.motivo = 'Las memorias son compatibles, pero no encuentro ninguna marca de DM-32 conocida: revisalo con cuidado.';
-    return resultado;
   }
 
   const Bootloader = { abrirPuerto, verificar, CHIPS, dumperBytes, queTiene, firmwareSirve, crc32 };
