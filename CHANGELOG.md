@@ -1,5 +1,25 @@
 # Cambios
 
+## 0.33.0
+- **Nuevo**: UV-32, «Transmisión ancha» se prende y apaga desde Radio (hace falta Austral 1.5).
+
+## 0.32.0
+- **Arreglo**: Repetidoras del UV-32 contaba como «en la radio» las de la planilla recién elegida, antes de escribirlas.
+- **Arreglo**: repetidoras de ENACOM: la descarga directa la bloqueaba el navegador; ahora se abre la página, se baja el `.xlsx` y se elige en «Elegir la planilla».
+- **Nuevo**: en Repetidoras y Satélites del UV-32, «Traer la posición de la radio» llena latitud y longitud con la guardada en la radio.
+- **Arreglo**: la pantalla Satélites del UV-32 no abría (error al armar la tabla).
+- **Nuevo**: Bluetooth del UV-32: encender y apagar desde el CPS (hace falta Austral 1.1).
+- El CPS muestra «Austral Hornero 1.1» como firmware, en lugar de «WaveX 9.4».
+- **Arreglo**: las opciones de «GPS por DTMF» estaban corridas respecto de la radio; ahora son las mismas, y se suma «Enviarla por».
+
+## 0.31.2 (31/12/2026)
+
+- **Arreglo real**: el archivo de idioma español del DM-32UV (`idioma_es.js`) estaba desactualizado desde hace varias versiones del firmware: le faltaban 82 textos nuevos (SSTV entero, "Enviarla sola" de la posición por DTMF, ajustes de scan, mapa QR, detección de frecuencia, identificar modo, entre otros) — la radio, al no encontrarlos en el casillero de español que cargaste, los mostraba en inglés, aunque el resto del menú esté en español. Se sincronizó con `tools/text/languages/es.json` del repositorio del firmware (la fuente real de las traducciones) y se tradujeron a mano los 54 textos que tampoco estaban ahí todavía. **Hay que volver a instalar el idioma español desde MiHandy** (DM-32UV → Idioma) para que se vea el arreglo; no alcanza con tener ya el español cargado de antes. No hay ningún control automático que avise si el firmware vuelve a agregar textos sin su traducción — hay que repetir esta revisión a mano cuando pase.
+
+## 0.31.1 (30/12/2026)
+
+- **Arreglo real**: "Instalar firmware" del DM-32UV (paso 3, Escribir en la radio) fallaba siempre que el archivo traía `opendmr_data.bin` (letras con tilde/voz digital), con "Sector 0x80201000: la dirección queda fuera del área del firmware." El "instalador" embebido en `firmware.js` (`UPDATER_B64`, el programa que se sube a la RAM de la radio para grabar los sectores) era una copia vieja de `tools/debug/updater/updater.bin`, de antes de que el firmware (OpenDMR, "Firmware data in the data flash") supiera escribir la memoria de datos aparte (`choose_chip`/`DATA_FLAG`): rechazaba cualquier sector con esa dirección. Reemplazado por el binario actual (recompilado y comparado con el que ya está en el repo del firmware: igual, bit a bit) y actualizada la prueba que tenía el tamaño viejo (3496 bytes) grabado a mano. Si el firmware del DM-32UV vuelve a cambiar su `tools/debug/updater/updater.bin`, hay que repetir este paso a mano: no hay control automático que avise del desfasaje.
+
 ## 0.31.0 (30/12/2026)
 
 - **Nuevo**: dentro de "Ajustes de radio" del DM-32UV, un interruptor "Radio FM comercial (87,5–108 MHz)": bloqueada para siempre una vez escrita, ni desde el menú de la propia radio se puede volver a prender (como el que ya tenía el UV-32). Hizo falta firmware nuevo: un bloque propio de datos (`CUSTOM_DATA_TYPE_FM_BROADCAST_BLOCKED`, un byte, que la radio nunca escribe) que `fm_radio.c` revisa al abrir esa pantalla; compila limpio (`fuente-v2`, con el toolchain csky instalado en esta PC). Pensado para cuando se le pone una antena exterior: ese chip de FM comercial queda totalmente afuera, sin que nadie lo prenda sin querer. **Sin probar en una radio real.**

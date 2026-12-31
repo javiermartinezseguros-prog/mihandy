@@ -86,12 +86,17 @@
     return { chip: [...id].map((b) => b.toString(16).padStart(2, '0')).join(' '), estado: estado[0] };
   }
 
+  const AVES = { 1: 'Hornero' };  // AUSTRAL_BIRD_ID de main.c
+  const nombreFirmware = (i) => i.austral ? ['Austral', i.austral.ave, i.austral.version].filter(Boolean).join(' ') : `WaveX ${i.mayor}.${i.menor}`;
+
   async function version(canal) {
     await canal.escribir(trama('V', 0));
     const r = await canal.leer(1);
     if (r[0] !== 0x06) throw new Error('No contestó "V".');
     const b = await canal.leer(7);  // mayor, menor, qué puede, canales (16 bits) y 2 bytes de repuesto
-    return { mayor: b[0], menor: b[1], puede: b[2], canales: b[3] | (b[4] << 8) };
+    // b[5] y b[6] van en 0 en WaveX; Austral manda ahí el ave y su versión (mayor y menor, 4 bits cada uno)
+    const austral = b[5] ? { ave: AVES[b[5]] || '', version: (b[6] >> 4) + '.' + (b[6] & 15) } : null;
+    return { mayor: b[0], menor: b[1], puede: b[2], canales: b[3] | (b[4] << 8), austral };
   }
 
   async function leerBytes(canal, direccion, n) {
@@ -386,7 +391,8 @@
   const OF_BASE = 0x81F400, OF_PALABRAS = 512, OF_MAGIC = 0x4F46;
   const AJ_CHIP = 226, AJ_MDC = 224, AJ_MIC = 228, AJ_SND = 230, AJ_BRI = 231, AJ_LAT_HI = 232, AJ_LAT_LO = 233,
     AJ_LON_HI = 234, AJ_LON_LO = 235, AJ_LOCK = 236, AJ_DCSI = 239, AJ_BEEP = 238, AJ_UNIT = 241, AJ_DTRX = 242,
-    AJ_ZT = 243, AJ_BIG = 244, AJ_DP = 246, AJ_FM = 247, AJ_APF_HI = 248, AJ_APF_LO = 249;
+    AJ_ZT = 243, AJ_BIG = 244, AJ_DP = 246, AJ_FM = 247, AJ_APF_HI = 248, AJ_APF_LO = 249,
+    AJ_PP = 250, AJ_BT = 251, AJ_TXW = 252;
 
   async function leerAjustes(canal) {
     const bytes = await leerBytes(canal, OF_BASE, OF_PALABRAS * 2);
@@ -421,7 +427,10 @@
       dtmfRxApagado: !blanco(AJ_DTRX) && w[AJ_DTRX] === 2,
       zonasOcultas: blanco(AJ_ZT) ? 0 : (w[AJ_ZT] & 0xFFFE),
       nombreGrande: !blanco(AJ_BIG) && w[AJ_BIG] === 2,
-      gpsPorDtmf: !blanco(AJ_DP) && w[AJ_DP] <= 5 ? w[AJ_DP] : 0,
+      gpsPorDtmf: !blanco(AJ_DP) && w[AJ_DP] <= 7 ? w[AJ_DP] : 0,
+      posicionPor: !blanco(AJ_PP) && w[AJ_PP] <= 2 ? w[AJ_PP] : 1,  // sin elegir: DTMF, como el handy
+      bluetooth: w[AJ_BT] === 1 ? true : w[AJ_BT] === 2 ? false : null,  // null: firmware sin esta función
+      txAncho: w[AJ_TXW] === 2 ? true : w[AJ_TXW] === 1 ? false : null,  // null: firmware sin esta función
       mdcId: blanco(AJ_MDC) ? 0x1234 : w[AJ_MDC],
       fmApagada: !blanco(AJ_FM) && w[AJ_FM] === 2,
       aprsFrecuenciaPropia: !blanco(AJ_APF_HI) && !blanco(AJ_APF_LO)
@@ -430,11 +439,11 @@
   }
 
   const UV32 = {
-    abrirPuerto, abrirEnlace, hola, version, leerCanales, escribirCanales, leerZonas, escribirZonas, terminar,
+    abrirPuerto, abrirEnlace, hola, version, nombreFirmware, leerCanales, escribirCanales, leerZonas, escribirZonas, terminar,
     leerAjustes, escribirPalabraAjuste, ajCampos, leerContactosDtmf, escribirContactosDtmf,
     leerRepetidoras, escribirRepetidoras, leerSatelites, escribirSatelites,
     AJ_CHIP, AJ_MDC, AJ_MIC, AJ_SND, AJ_BRI, AJ_LAT_HI, AJ_LAT_LO, AJ_LON_HI, AJ_LON_LO, AJ_LOCK, AJ_DCSI,
-    AJ_BEEP, AJ_UNIT, AJ_DTRX, AJ_ZT, AJ_BIG, AJ_DP, AJ_FM, AJ_APF_HI, AJ_APF_LO,
+    AJ_BEEP, AJ_UNIT, AJ_DTRX, AJ_ZT, AJ_BIG, AJ_DP, AJ_FM, AJ_APF_HI, AJ_APF_LO, AJ_PP, AJ_BT, AJ_TXW,
     CH_SKIP, CH_NOTX, CH_DCS, TONOS_CTCSS, CHX_MAX, ZN_MAX, DTC_MAX, RPX_MAX, SAX_SAT_MAX, SAX_PASADA_MAX,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = UV32; else raiz.UV32 = UV32;

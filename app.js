@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '0.31.0';
+  const VERSION = '0.33.0';
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const ICO = {
@@ -34,6 +34,7 @@
     uv32mapas: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
     ubicacion: 'M12 21s7-6 7-12a7 7 0 10-14 0c0 6 7 12 7 12zM12 12a2.5 2.5 0 100-5 2.5 2.5 0 000 5z',
     cambiar: 'M4 7h12l-3-3M20 17H8l3 3',
+    uv32fw: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
     uv32fwi: 'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
     uv32rep: 'M4 11a8 8 0 0116 0M7 11a5 5 0 0110 0M9 11a2 2 0 114 0c0 1-2 2-2 9h0M3 20h18',
     uv32sat: 'M5 15l4 4M9 9l6 6M7 11l4-4M13 17l4-4M15 5a4 4 0 014 4M15 2a7 7 0 017 7',
@@ -69,7 +70,7 @@
   let uv32AjPalabras = null, uv32AjOriginal = null;  // Ajustes (página interna): se leen y se mandan de a una palabra
   let uv32Repetidoras = null, uv32RepArchivo = null, uv32RepResultado = null;  // Repetidoras: lista ya en unidades de la radio
   let uv32Satelites = [], uv32MiPosicion = { lat: '', lon: '', alt: '0' }, uv32SatDias = 3, uv32SatElevMin = 0, uv32SatCalculo = null, uv32SatPegado = '';
-  let uv32RepRadioKm = 150, uv32RepFecha = '';
+  let uv32RepRadioKm = 150, uv32RepTodas = null;
 
   const tocar = () => { sucio = true; };
   function avisar(t) { $('#aviso').textContent = t; }
@@ -569,7 +570,7 @@
     const estadoArchivo = !a ? '<p>Todavía no elegiste el archivo.</p>' : `<p><b>${esc(a.nombre)}</b> (${a.bytes.length.toLocaleString('es-AR')} bytes)</p>`;
     const estadoCompat = !r ? '' : r.sirve ? `<p class="bien">✔ El archivo parece un firmware de UV-32 (${r.bloques} bloques de 1024).</p>` : `<p class="mal">✘ ${esc(r.motivo)}</p>`;
     return titulo('Instalar firmware (UV-32)', 'Por el cable, directo con el handy', '') + `<div class="f"><div class="card" style="width:520px;padding:14px;display:flex;flex-direction:column;gap:12px;align-items:flex-start">
-      <div>1. ${boton('uv32fwiElegir', 'Elegir el archivo (wavex-uv32.bin)', 'abrir')}</div>${estadoArchivo}${estadoCompat}
+      <div>1. ${boton('uv32fwiElegir', 'Elegir el archivo (austral-hornero.bin)', 'abrir')}</div>${estadoArchivo}${estadoCompat}
       <small>Este cargador no sabe leer nada de la radio (a diferencia del DM-32UV): no hay forma de confirmar el modelo antes de escribir, solo de mirar que el archivo elegido tenga la forma de un firmware de UV-32.</small>
       <hr style="width:100%">
       <div>2. ${boton('uv32fwiEscribir', 'Escribir en la radio', 'escribir', 'v', a && r && r.sirve ? '' : 'disabled')}</div>
@@ -598,7 +599,7 @@
     await UV32.hola(canal);
     uv32Info = await UV32.version(canal);
     cerrarCapa(); pintar();
-    dialogo('Radio conectada', `<p>Firmware WaveX ${uv32Info.mayor}.${uv32Info.menor}.</p>`, [['Aceptar', 'v']]);
+    dialogo('Radio conectada', `<p>Firmware ${esc(UV32.nombreFirmware(uv32Info))}.</p>`, [['Aceptar', 'v']]);
   }
   // Una sola lectura para toda la sección UV-32 (canales, zonas, ajustes y contactos DTMF): así ninguna de
   // las páginas (Lista de canales, Pantalla y sonido, Radio, GPS y APRS, Contactos DTMF) vuelve a pedir leer.
@@ -651,10 +652,12 @@
   async function uv32EscribirRepetidoras(canal) {
     await UV32.hola(canal);
     uv32Info = await UV32.version(canal);
-    await UV32.escribirRepetidoras(canal, uv32Repetidoras, (f) => { const p = $('#avanceUv32'); if (p) p.value = f; });
+    const lista = uv32RepResultado.repetidoras;
+    await UV32.escribirRepetidoras(canal, lista, (f) => { const p = $('#avanceUv32'); if (p) p.value = f; });
     await UV32.terminar(canal, true);
+    uv32Repetidoras = lista;
     cerrarCapa(); pintar();
-    dialogo('✔ Repetidoras grabadas', `<p>${uv32Repetidoras.length} repetidora${uv32Repetidoras.length === 1 ? '' : 's'} escrita${uv32Repetidoras.length === 1 ? '' : 's'} en la radio.</p>`, [['Aceptar', 'v']]);
+    dialogo('✔ Repetidoras grabadas', `<p>${lista.length} repetidora${lista.length === 1 ? '' : 's'} escrita${lista.length === 1 ? '' : 's'} en la radio.</p>`, [['Aceptar', 'v']]);
   }
   async function uv32EscribirSatelites(canal) {
     if (!uv32SatCalculo) return;
@@ -734,10 +737,10 @@
         </div>`;
     }
     const nombresZona = uv32Zonas.map((z, i) => z ? `${i + 1}=${esc(z)}` : '').filter(Boolean).join(', ');
-    return titulo('Baofeng UV-32 (WaveX)', `${n} canal${n === 1 ? '' : 'es'}`, boton('uv32Nuevo', 'Añadir', 'mas', 'v'))
+    return titulo('Baofeng UV-32 (Austral)', `${n} canal${n === 1 ? '' : 'es'}`, boton('uv32Nuevo', 'Añadir', 'mas', 'v'))
       + `<div class="f"><div class="card" style="width:420px;padding:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start">
         ${boton('uv32Conectar', uv32Info ? 'Reconectar' : 'Conectar por el cable', 'conectar', 'v')}
-        ${uv32Info ? `<p class="bien">✔ Conectada. Firmware WaveX ${uv32Info.mayor}.${uv32Info.menor}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b> (o en la pantalla de inicio, en 8.5 y más nuevo).</p>'}
+        ${uv32Info ? `<p class="bien">✔ Conectada. Firmware ${esc(UV32.nombreFirmware(uv32Info))}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b> (o en la pantalla de inicio, en 8.5 y más nuevo).</p>'}
         ${boton('uv32LeerTodo', 'Leer todo del handy', 'leer', '', uv32Info ? '' : 'disabled')}
         ${boton('uv32Escribir', 'Escribir en la radio', 'escribir', 'v', uv32Info && n ? '' : 'disabled')}
         ${boton('uv32Importar', 'Importar canales (.json)', 'abrir')}
@@ -752,7 +755,7 @@
     const w = uv32AjPalabras;
     return titulo(nombre, sub, '') + `<div class="f"><div class="card" style="width:420px;padding:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start">
       ${boton('uv32Conectar', uv32Info ? 'Reconectar' : 'Conectar por el cable', 'conectar', 'v')}
-      ${uv32Info ? `<p class="bien">✔ Conectada. Firmware WaveX ${uv32Info.mayor}.${uv32Info.menor}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b> (o en la pantalla de inicio, en 8.5 y más nuevo).</p>'}
+      ${uv32Info ? `<p class="bien">✔ Conectada. Firmware ${esc(UV32.nombreFirmware(uv32Info))}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b> (o en la pantalla de inicio, en 8.5 y más nuevo).</p>'}
       ${boton('uv32LeerTodo', 'Leer todo del handy', 'leer', '', uv32Info ? '' : 'disabled')}
       ${boton('uv32AjEscribir', 'Escribir en la radio', 'escribir', 'v', uv32Info && w ? '' : 'disabled')}
       <small>Cada cambio se graba en una sola palabra de la página de Ajustes, la misma que usa el handy al cambiar algo en Settings: no toca canales, zonas ni el programa.</small>
@@ -791,6 +794,8 @@
         <div class="fila">${campo('ID MDC (de fábrica: 4660)', 'uaMdc', c.mdcId)}</div>
       </div>
       <div class="grupo-card"><h3>Otros</h3>
+        ${c.txAncho === null ? '<p><small>Para prender o apagar la transmisión ancha desde acá hace falta <b>Austral 1.5</b> o más nuevo.</small></p>'
+        : `<label class="fila destacada"><span><b>Transmisión ancha (136–174 MHz y más)</b><small>Necesaria para canales fuera de la banda de radioaficionado. Usala solo con autorización.</small></span><span class="sw"><input type="checkbox" data-k="uaTxAncho" ${c.txAncho ? 'checked' : ''}><span></span></span></label>`}
         <label class="fila destacada"><span><b>Radio FM comercial (87.5–108 MHz)</b><small>Apagarla saca el menú y el botón de la radio FM del handy.</small></span><span class="sw"><input type="checkbox" data-k="uaFmApagada" ${c.fmApagada ? 'checked' : ''}><span></span></span></label>
       </div>
       <div class="grupo-card" style="flex-basis:100%"><h3>Ocultar zona en «Todos los canales»</h3>
@@ -800,7 +805,14 @@
   }
 
   function verUv32Bt() {
-    return uv32AjPanel('Bluetooth (UV-32)', 'Todavía no hay nada acá para cambiar desde el CPS', '<div class="grupo-card" style="max-width:460px"><p>El firmware trae Bluetooth, pero por ahora sus ajustes (Settings → Bluetooth del handy) no se leen ni se escriben desde acá. Lo sumamos más adelante.</p></div>');
+    const c = uv32AjCampos();
+    const cuerpo = !c ? SIN_LEER : c.bluetooth === null
+      ? '<div class="grupo-card" style="max-width:460px"><p>El firmware de esta radio no deja manejar el Bluetooth desde acá. Instalá <b>Austral 1.1</b> o más nuevo.</p></div>'
+      : `<div class="f grupos"><div class="grupo-card" style="max-width:460px"><h3>Bluetooth</h3>
+        <div class="fila">${sw('Bluetooth encendido', 'uaBt', c.bluetooth)}</div>
+        <p><small>El nombre con el que la ve el teléfono se cambia desde la radio: Ajustes → Bluetooth → Nombre. Si está emparejado o buscando también se ve solo ahí.</small></p>
+      </div></div>`;
+    return uv32AjPanel('Bluetooth (UV-32)', 'Encender o apagar el Bluetooth del handy', cuerpo);
   }
 
   function verUv32Gps() {
@@ -809,7 +821,8 @@
       <div class="grupo-card"><h3>GPS</h3>
         <div class="fila">${campo('Mi ubicación: latitud (vacío = sin fijar)', 'uaLat', c.lat ?? '')}</div>
         <div class="fila">${campo('Mi ubicación: longitud (vacío = sin fijar)', 'uaLon', c.lon ?? '')}</div>
-        <div class="fila">${lista('GPS por DTMF', 'uaGpsDtmf', c.gpsPorDtmf, [[0, 'Apagado'], [1, '1 min'], [2, '2 min'], [3, '5 min'], [4, '10 min'], [5, '30 min']])}</div>
+        <div class="fila">${lista('Enviar mi posición', 'uaGpsDtmf', c.gpsPorDtmf, [[0, 'Apagado'], [1, 'Antes de hablar'], [2, 'Después de hablar'], [3, 'Cada 1 min'], [4, 'Cada 2 min'], [5, 'Cada 5 min'], [6, 'Cada 10 min'], [7, 'Cada 30 min']])}</div>
+        <div class="fila">${lista('Enviarla por', 'uaPosPor', c.posicionPor, [[0, 'APRS'], [1, 'DTMF'], [2, 'APRS y DTMF']])}</div>
       </div>
       <div class="grupo-card"><h3>APRS</h3>
         <div class="fila">${campo('Frecuencia propia en MHz (vacío = usar la de la región)', 'uaAprsFreq', c.aprsFrecuenciaPropia != null ? c.aprsFrecuenciaPropia.toFixed(3) : '')}</div>
@@ -852,6 +865,9 @@
     else if (k === 'uaDtmfRx') w[UV32.AJ_DTRX] = v ? 2 : 0xFFFF;
     else if (k === 'uaGrande') w[UV32.AJ_BIG] = v ? 2 : 0xFFFF;
     else if (k === 'uaGpsDtmf') w[UV32.AJ_DP] = Number(v);
+    else if (k === 'uaPosPor') w[UV32.AJ_PP] = Number(v);
+    else if (k === 'uaBt') w[UV32.AJ_BT] = v ? 1 : 2;
+    else if (k === 'uaTxAncho') w[UV32.AJ_TXW] = v ? 2 : 1;
     else if (k === 'uaMdc') { const n = Number(v); if (!(n >= 0 && n <= 0xFFFE)) throw new Error('ID MDC inválido (0 a 65534).'); w[UV32.AJ_MDC] = n; }
     else if (k.startsWith('uaZona')) {
       const i = Number(k.slice(6));
@@ -884,7 +900,7 @@
     return titulo('Contactos DTMF (UV-32)', `${lista.length} contacto${lista.length === 1 ? '' : 's'}`, boton('uv32DtmfNuevo', 'Añadir', 'mas', 'v'))
       + `<div class="f"><div class="card" style="width:420px;padding:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start">
       ${boton('uv32Conectar', uv32Info ? 'Reconectar' : 'Conectar por el cable', 'conectar', 'v')}
-      ${uv32Info ? `<p class="bien">✔ Conectada. Firmware WaveX ${uv32Info.mayor}.${uv32Info.menor}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b>.</p>'}
+      ${uv32Info ? `<p class="bien">✔ Conectada. Firmware ${esc(UV32.nombreFirmware(uv32Info))}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b>.</p>'}
       ${boton('uv32LeerTodo', 'Leer todo del handy', 'leer', '', uv32Info ? '' : 'disabled')}
       ${boton('uv32DtmfEscribir', 'Escribir en la radio', 'escribir', 'v', uv32Info && uv32Contactos ? '' : 'disabled')}
       <small>Un colega que te manda su posición por DTMF (ID MDC) figura acá con su nombre, con distancia y rumbo en la pantalla de Waypoints del handy. Hasta ${UV32.DTC_MAX} contactos.</small>
@@ -898,30 +914,27 @@
     else if (k === 'u32dId') { const n = Number(v); if (!(n >= 0 && n <= 99)) throw new Error('ID MDC inválido (0 a 99).'); c.id = n; }
   }
 
-  async function uv32RepDescargarEnacom() {
-    dialogo('Bajando de ENACOM…', '<p>enacom.gob.ar</p>', []);
-    try {
-      const lat = parseFloat(uv32MiPosicion.lat), lon = parseFloat(uv32MiPosicion.lon);
-      if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) throw new Error('Primero tu posición (latitud y longitud), ahí abajo: sin eso no sé qué es «cerca».');
-      const pagina = await fetch('https://www.enacom.gob.ar/estaciones-repetidoras-autorizadas_p319', { cache: 'no-store' });
-      if (!pagina.ok) throw new Error('ENACOM contestó ' + pagina.status + '.');
-      const html = await pagina.text();
-      // atado al texto de al lado, no "el primer .xlsx que haya": más difícil que agarre otra cosa si rehacen la página.
-      const enlace = /Estaciones Repetidoras Autorizadas hacer <a href="([^"]+\.xlsx)"/i.exec(html) || /href="([^"]+\.xlsx)"/.exec(html);
-      if (!enlace) throw new Error('No encontré el archivo en la página de ENACOM (puede que la hayan cambiado).');
-      const fechaM = /Fecha de Publicaci[oó]n:\s*([^.<]+)\./i.exec(html.replace(/&oacute;/g, 'ó'));
-      uv32RepFecha = fechaM ? fechaM[1].trim() : '';
-      const xlsx = await fetch(new URL(enlace[1], 'https://www.enacom.gob.ar/').href, { cache: 'no-store' });
-      if (!xlsx.ok) throw new Error('No se pudo bajar el archivo (' + xlsx.status + ').');
-      const tsv = await ENACOM.leerXlsx(new Uint8Array(await xlsx.arrayBuffer()));
-      const todas = REPUV32.leer(tsv);
-      const radioKm = Number(uv32RepRadioKm) || 150;
-      const cercanas = todas.repetidoras.filter((r) => ENACOM.distanciaKm(lat, lon, r.lat / 600000, r.lon / 600000) <= radioKm);
-      uv32RepArchivo = `ENACOM (enacom.gob.ar)${uv32RepFecha ? ', lista del ' + uv32RepFecha : ''}: ${todas.repetidoras.length} repetidoras del país, ${cercanas.length} a menos de ${radioKm} km de tu posición`;
-      uv32RepResultado = { repetidoras: cercanas, descartadas: todas.descartadas, sinTono: todas.sinTono };
-      uv32Repetidoras = cercanas;
-      cerrarCapa(); pintar();
-    } catch (e) { cerrarCapa(); dialogo('No se pudo bajar', `<p>Revisá internet. ${esc(e.message)}</p>`, [['Cerrar', 'r']]); }
+  // La posición que la radio tiene guardada (app GPS, P2): por el cable no hay GPS en vivo, solo esa.
+  async function uv32PosRadio(canal) {
+    await UV32.hola(canal);
+    uv32Info = await UV32.version(canal);
+    const c = UV32.ajCampos(await UV32.leerAjustes(canal));
+    cerrarCapa();
+    if (c.lat === null) return dialogo('La radio no tiene una posición guardada', '<p>En la radio abrí la app <b>GPS</b>, esperá a que diga <b>fix</b>, apretá <b>P2</b> y después <b>OK</b> dos veces. Volvé a <b>TOOLS → Website link</b> y probá de nuevo.</p>', [['Aceptar', 'v']]);
+    uv32MiPosicion.lat = c.lat.toFixed(5); uv32MiPosicion.lon = c.lon.toFixed(5); uv32SatCalculo = null;
+    uv32RepFiltrar(); pintar();
+  }
+
+  // ENACOM no autoriza (CORS) que una página lea sus archivos: la planilla se baja a mano y se elige acá.
+  // La de ENACOM (.xlsx) trae todo el país, así que de ella quedan las que están a menos del radio elegido.
+  function uv32RepFiltrar() {
+    if (!uv32RepTodas) return;
+    const { nombre, todas } = uv32RepTodas, lat = parseFloat(uv32MiPosicion.lat), lon = parseFloat(uv32MiPosicion.lon);
+    const conPos = lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180, radioKm = Number(uv32RepRadioKm) || 150;
+    const cercanas = conPos ? todas.repetidoras.filter((r) => ENACOM.distanciaKm(lat, lon, r.lat / 600000, r.lon / 600000) <= radioKm) : [];
+    uv32RepArchivo = conPos ? `${nombre}: ${todas.repetidoras.length} repetidoras del país, ${cercanas.length} a menos de ${radioKm} km de tu posición`
+      : `${nombre}: falta tu posición (latitud y longitud) para elegir las cercanas`;
+    uv32RepResultado = { repetidoras: cercanas, descartadas: todas.descartadas, sinTono: todas.sinTono };
   }
 
   function verUv32Rep() {
@@ -931,21 +944,22 @@
     const estadoParse = !r ? '' : `<p class="${r.repetidoras.length ? 'bien' : 'mal'}">${r.repetidoras.length ? '✔' : '✘'} ${r.repetidoras.length} repetidora${r.repetidoras.length === 1 ? '' : 's'} leída${r.repetidoras.length === 1 ? '' : 's'}.</p>
       ${r.descartadas.length ? `<p class="mal">✘ ${r.descartadas.length} fila${r.descartadas.length === 1 ? '' : 's'} descartada${r.descartadas.length === 1 ? '' : 's'}: ${esc(r.descartadas.slice(0, 5).map((d) => 'fila ' + d.fila + ' (' + d.motivo + ')').join(', '))}${r.descartadas.length > 5 ? '…' : ''}.</p>` : ''}
       ${r.sinTono ? `<p><small>${r.sinTono} con un tono que no es ninguno de los 50 CTCSS estándar: quedan sin tono.</small></p>` : ''}`;
-    return titulo('Repetidoras (UV-32)', `${n} en la radio (la última vez que se leyó o escribió)`, '')
+    return titulo('Repetidoras (UV-32)', uv32Repetidoras ? `${n} en la radio (la última vez que se leyó o escribió)` : 'Todavía no se leyó ni se escribió la radio', '')
       + `<div class="f"><div class="card" style="width:460px;padding:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start">
       ${boton('uv32Conectar', uv32Info ? 'Reconectar' : 'Conectar por el cable', 'conectar', 'v')}
-      ${uv32Info ? `<p class="bien">✔ Conectada. Firmware WaveX ${uv32Info.mayor}.${uv32Info.menor}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b>.</p>'}
+      ${uv32Info ? `<p class="bien">✔ Conectada. Firmware ${esc(UV32.nombreFirmware(uv32Info))}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b>.</p>'}
       <hr style="width:100%">
       <div>1. ${boton('uv32RepElegir', 'Elegir la planilla', 'abrir')}</div>
       <small>Cualquier planilla con la frecuencia de salida, la de entrada (o el corrimiento), el tono, la señal distintiva, latitud y longitud - la misma que entrega un coordinador de repetidoras o un sitio como RepeaterBook. CSV, TSV o con punto y coma.</small>
       <hr style="width:100%">
-      <div>1. <i>o</i> ${boton('uv32RepDescargarEnacom', 'Bajar de ENACOM (necesita internet)', 'leer')}</div>
+      <div>1. <i>o</i> ${boton('uv32RepPaginaEnacom', 'Abrir la página de ENACOM', 'leer')}</div>
       <div class="g">
       ${campo('Tu posición: latitud', 'u32satLat', uv32MiPosicion.lat)}
       ${campo('Tu posición: longitud', 'u32satLon', uv32MiPosicion.lon)}
       ${lista('A menos de', 'u32repRadio', uv32RepRadioKm, [[30, '30 km'], [50, '50 km'], [100, '100 km'], [150, '150 km'], [300, '300 km'], [100000, 'todo el país']])}
       </div>
-      <small>El listado oficial y gratis de "Estaciones repetidoras autorizadas" que publica ENACOM (el regulador argentino), con las de todo el país: MiHandy se queda con las que están cerca de la posición de ahí arriba. No hay una base con coordenadas para otros países: fuera de Argentina, usá la planilla.</small>
+      ${boton('uv32PosRadio', 'Traer la posición de la radio', 'leer')}
+      <small>Bajá de esa página el archivo de las repetidoras (.xlsx) y después elegilo arriba, en «Elegir la planilla». Es el listado oficial y gratis de "Estaciones repetidoras autorizadas" que publica ENACOM (el regulador argentino), con las de todo el país: MiHandy se queda con las que están cerca de la posición de ahí arriba. No hay una base con coordenadas para otros países: fuera de Argentina, usá la planilla.</small>
       <hr style="width:100%">
       ${estadoArchivo}${estadoParse}
       <hr style="width:100%">
@@ -1009,6 +1023,7 @@
     else if (k === 'u32satDias') { uv32SatDias = Number(v); uv32SatCalculo = null; }
     else if (k === 'u32satElevMin') { uv32SatElevMin = v; uv32SatCalculo = null; }
     else if (k === 'u32repRadio') uv32RepRadioKm = Number(v);
+    uv32RepFiltrar();
   }
   function uv32Calcular() {
     intentar(() => {
@@ -1029,10 +1044,10 @@
       ${c.recortadas ? `<p><small>Se recortó a las primeras ${UV32.SAX_PASADA_MAX} pasadas (es lo que entra en el bloque del handy).</small></p>` : ''}
       ${c.sinTono.length ? `<p><small>Con un tono que no es ninguno de los 50 CTCSS estándar, quedan sin tono: ${esc(c.sinTono.join(', '))}.</small></p>` : ''}`;
     return titulo('Satélites (UV-32)', `${l.length} de ${UV32.SAX_SAT_MAX} elegidos`, boton('uv32SatCatalogo', 'Catálogo', 'satelites') + boton('uv32SatPegarTle', 'Pegar TLE', 'abrir'))
-      + `<div class="f"><div class="card" style="flex:1">${tabla(['Satélite', 'Bajada MHz', 'Subida MHz', 'Tono', 'TLE', ''], filas)}${!l.length ? '<p style="padding:12px">Todavía no elegiste ningún satélite: usá «Catálogo».</p>' : ''}</div>
+      + `<div class="f"><div class="card" style="flex:1">${tabla2(['Satélite', 'Bajada MHz', 'Subida MHz', 'Tono', 'TLE', ''], filas)}${!l.length ? '<p style="padding:12px">Todavía no elegiste ningún satélite: usá «Catálogo».</p>' : ''}</div>
       <div class="card lado" style="width:380px;padding:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start">
       ${boton('uv32Conectar', uv32Info ? 'Reconectar' : 'Conectar por el cable', 'conectar', 'v')}
-      ${uv32Info ? `<p class="bien">✔ Conectada. Firmware WaveX ${uv32Info.mayor}.${uv32Info.menor}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b>.</p>'}
+      ${uv32Info ? `<p class="bien">✔ Conectada. Firmware ${esc(UV32.nombreFirmware(uv32Info))}.</p>` : '<p>Conectá la radio con el cable, prendida, en <b>TOOLS → Website link</b>.</p>'}
       <hr style="width:100%">
       <div class="g">
       ${campo('Tu posición: latitud', 'u32satLat', uv32MiPosicion.lat)}
@@ -1041,6 +1056,7 @@
       ${lista('Calcular', 'u32satDias', uv32SatDias, [[1, '1 día'], [2, '2 días'], [3, '3 días'], [5, '5 días'], [7, '7 días']])}
       ${campo('Elevación mínima (°, 0 = horizonte)', 'u32satElevMin', uv32SatElevMin)}
       </div>
+      ${boton('uv32PosRadio', 'Traer la posición de la radio', 'leer')}
       <small>El TLE de cada satélite ya trae el que tenía el catálogo (de hace unos días); si tenés uno más fresco, pegalo con «Pegar TLE» antes de calcular. No hace falta internet.</small>
       <div>${boton('uv32SatCalcular', 'Calcular pasadas', 'leer', 'v', l.length ? '' : 'disabled')}</div>
       ${resumenCalculo}
@@ -1401,8 +1417,9 @@
     else if (a === 'uv32DtmfEscribir') dialogo('¿Escribir estos contactos en la radio?', `<p>Se van a grabar ${(uv32Contactos || []).length} contacto${(uv32Contactos || []).length === 1 ? '' : 's'}. No apagues la radio ni saques el cable mientras tanto.</p>`, [['Cancelar', 'r'], ['Escribir', 'v', () => conUv32('Escribiendo contactos…', uv32EscribirContactos)]]);
     else if (a === 'uv32DtmfNuevo') { if (!uv32Contactos) uv32Contactos = []; if (uv32Contactos.length >= UV32.DTC_MAX) return avisar('Ya hay ' + UV32.DTC_MAX + ' contactos: el máximo del handy.'); uv32Contactos.push({ id: 0, nombre: 'Nuevo' }); uv32ContactoSel = uv32Contactos.length - 1; pintar(); }
     else if (a === 'uv32DtmfQuitar') { uv32Contactos.splice(k, 1); if (uv32ContactoSel === k) uv32ContactoSel = uv32Contactos.length ? Math.min(k, uv32Contactos.length - 1) : null; else if (uv32ContactoSel > k) uv32ContactoSel--; pintar(); }
+    else if (a === 'uv32PosRadio') conUv32('Leyendo la posición…', uv32PosRadio);
     else if (a === 'uv32RepElegir') $('#archivoRepetidorasUv32').click();
-    else if (a === 'uv32RepDescargarEnacom') uv32RepDescargarEnacom();
+    else if (a === 'uv32RepPaginaEnacom') window.open('https://www.enacom.gob.ar/estaciones-repetidoras-autorizadas_p319', '_blank', 'noopener');
     else if (a === 'uv32RepEscribir') dialogo('¿Escribir estas repetidoras en la radio?', `<p>Van a reemplazar TODA la lista de repetidoras que tenga la radio (quedan ${uv32RepResultado.repetidoras.length}). No apagues la radio ni saques el cable mientras tanto.</p>`, [['Cancelar', 'r'], ['Escribir', 'v', () => conUv32('Escribiendo repetidoras…', uv32EscribirRepetidoras)]]);
     else if (a === 'uv32SatCatalogo') uv32AbrirCatalogo();
     else if (a === 'uv32SatPegarTle') uv32PegarTle();
@@ -1530,12 +1547,13 @@
     }
     if (e.id === 'archivoRepetidorasUv32') {
       const f = e.files[0];
-      if (f) f.text().then((t) => {
-        uv32RepArchivo = f.name;
-        try { uv32RepResultado = REPUV32.leer(t); uv32Repetidoras = uv32RepResultado.repetidoras; }
-        catch (err) { uv32RepResultado = null; uv32Repetidoras = null; avisar(err.message); }
+      const xlsx = f && /\.xlsx$/i.test(f.name);
+      if (f) (xlsx ? f.arrayBuffer().then((x) => ENACOM.leerXlsx(new Uint8Array(x))) : f.text()).then((t) => {
+        const todas = REPUV32.leer(t);
+        if (xlsx) { uv32RepTodas = { nombre: f.name, todas }; uv32RepFiltrar(); }
+        else { uv32RepTodas = null; uv32RepArchivo = f.name; uv32RepResultado = todas; }
         pintar();
-      });
+      }).catch((err) => { uv32RepTodas = null; uv32RepResultado = null; uv32RepArchivo = null; avisar(err.message); pintar(); });
       e.value = ''; return;
     }
     if (e.id === 'rellenar') { rellenar = e.checked; return; }

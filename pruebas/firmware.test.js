@@ -11,7 +11,7 @@ const contiene = (bytes, marca) => {
 };
 
 test('updaterBytes: el instalador embebido es del tamaño de tools/debug/updater/updater.bin', () => {
-  assert.equal(F.updaterBytes().length, 3496);
+  assert.equal(F.updaterBytes().length, 3132);
 });
 
 // ---- radio simulada: "estado" compartido entre reaperturas (reabrir), como el mismo puerto físico ----

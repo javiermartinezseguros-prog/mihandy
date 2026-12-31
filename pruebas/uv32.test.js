@@ -80,7 +80,12 @@ test('hola(): lee el ID de chip y el estado', async () => {
 test('version(): mayor, menor y cantidad de canales que admite el enlace', async () => {
   const c = canalFalso({ mayor: 9, menor: 4 });
   const r = await UV32.version(c);
-  assert.deepEqual(r, { mayor: 9, menor: 4, puede: 1, canales: 1000 });
+  assert.deepEqual(r, { mayor: 9, menor: 4, puede: 1, canales: 1000, austral: null });
+  assert.equal(UV32.nombreFirmware(r), 'WaveX 9.4');
+});
+
+test('nombreFirmware(): Austral manda el ave y la versión en los dos bytes de repuesto', () => {
+  assert.equal(UV32.nombreFirmware({ mayor: 9, menor: 4, austral: { ave: 'Hornero', version: '1.1' } }), 'Austral Hornero 1.1');
 });
 
 test('leerCanales(): una radio sin lista propia (memoria en 0xFF) da una lista vacía', async () => {
@@ -293,4 +298,13 @@ test('escribirSatelites(): más de 16 satélites se rechaza antes de tocar el ca
     /16/,
   );
   assert.equal(c.pedidos.length, 0);
+});
+
+test('ajustes: transmisión ancha (palabra 252): sin dato, apagada y prendida', () => {
+  const w = new Uint16Array(512).fill(0xFFFF);
+  assert.equal(UV32.ajCampos(w).txAncho, null);
+  w[UV32.AJ_TXW] = 1;
+  assert.equal(UV32.ajCampos(w).txAncho, false);
+  w[UV32.AJ_TXW] = 2;
+  assert.equal(UV32.ajCampos(w).txAncho, true);
 });
